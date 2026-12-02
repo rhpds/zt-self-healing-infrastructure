@@ -1,0 +1,269 @@
+---
+virtualmachines:
+  - name: "satellite"
+    image: "satellite-server-1-6-19-11-04-26"
+    bootloader: efi
+    register_satellite: false
+    memory: "32G"
+    cores: 8
+    image_size: "200Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "bastions"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: satellite.lab
+      hostname: satellite
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+    services:
+      - name: satellite-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: satellite-https
+    routes:
+      - name: satellite-https
+        host: satellite
+        service: satellite-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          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
+          U1n7dd9ahyLiuZayPg==
+          -----END CERTIFICATE-----
+          ---
+          Server certificate
+          subject=C=US, ST=North Carolina, O=Katello, OU=SomeOrgUnit, CN=satellite.lab
+          issuer=C=US, ST=North Carolina, L=Raleigh, O=Katello, OU=SomeOrgUnit, CN=satellite.lab
+          ---
+          Acceptable client certificate CA names
+          C=US, ST=North Carolina, L=Raleigh, O=Katello, OU=SomeOrgUnit, CN=satellite.lab
+          Requested Signature Algorithms: ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519:ed448:rsa_pss_pss_sha256:rsa_pss_pss_sha384:rsa_pss_pss_sha512:RSA-PSS+SHA256:RSA-PSS+SHA384:RSA-PSS+SHA512:RSA+SHA256:RSA+SHA384:RSA+SHA512
+          Shared Requested Signature Algorithms: ECDSA+SHA256:ECDSA+SHA384:ECDSA+SHA512:ed25519:ed448:rsa_pss_pss_sha256:rsa_pss_pss_sha384:rsa_pss_pss_sha512:RSA-PSS+SHA256:RSA-PSS+SHA384:RSA-PSS+SHA512:RSA+SHA256:RSA+SHA384:RSA+SHA512
+          Peer signing digest: SHA256
+          Peer signature type: rsa_pss_rsae_sha256
+          Peer Temp Key: X25519, 253 bits
+          ---
+          SSL handshake has read 4526 bytes and written 415 bytes
+          Verification: OK
+          ---
+          New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+          Protocol: TLSv1.3
+          Server public key is 4096 bit
+          This TLS version forbids renegotiation.
+          Compression: NONE
+          Expansion: NONE
+          No ALPN negotiated
+          Early data was not sent
+          Verify return code: 0 (ok)
+          ---
+  - name: "sno"
+    image: "sno-self-healing-2026-12-02"
+    bootloader: efi
+    memory: "64G"
+    cores: 16
+    image_size: "200Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "bastions"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: sno.lab
+      hostname: sno-9kpdb-master-0
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+    services:
+      - name: aap-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: aap-https
+      - name: orchestrator-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: orchestrator-https
+      - name: console-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: console-https
+    routes:
+      - name: aap-https
+        host: aap
+        service: aap-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          MIIDDDCCAfSgAwIBAgIBATANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtpbmdy
+          ZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYwHhcNMjYxMTI1MTY1NjM1WhcNMjgxMTI0
+          MTY1NjM2WjAmMSQwIgYDVQQDDBtpbmdyZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYw
+          ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCiMI2VXT4AHx6EO7rXBqfK
+          dBUxBjIdFoHiCa53p6gFuA+Eyp1rsJburVvG5pJBJ6RsysNP6LaxD2hiZHsLiu4z
+          vZELJ/hLY+nfLwPdZgSzPKjRs3R81qNIMZRjWd6x8+SH7pJTER4+PHMFeNOwy+bt
+          w+2nBRVyovumnipjwDgyId/UN/HAcHc+cVDskvTVJyo0ntxGgMK7Wxe9Dtwkt+WR
+          QURIzqlxRx3sZpO/04g/cEYZRm7tk92UNszWJgCPBN6hdIY8GHO8+D9oSc6u9Qfm
+          B7EITcx8d5WdGvCjzdi+4XplCZ535R9LYP6TVbCT6AuiQsmy9+FET/Z7ZoviiPVz
+          AgMBAAGjRTBDMA4GA1UdDwEB/wQEAwICpDASBgNVHRMBAf8ECDAGAQH/AgEAMB0G
+          A1UdDgQWBBT0kt+AWQ61Wd31mIUKZTIpDtpWDzANBgkqhkiG9w0BAQsFAAOCAQEA
+          kPxlKNWaS2JhjpINm/z6Hg40+VryhFl20xghtk51Z/W2nY3TflyHdjYGTTfmCu5+
+          9amQkcmeNIsZp03ZG/XCeO1zbentI10nLskhtmUBlFT7B74cGvDGdy0rwyIJeJMt
+          rOlxfHZczgWajCuVBAtyvUkLAUncU+VCraYrnHAygeoPKtEW7WcuSJpub84mUzBW
+          KzmG+agA3xlWeLP8sle2p4Ydtf77oq/xieHZkljYZkEFD9IjmntFi8BAzIoOG3ZX
+          3XtrbY5nHUh53iZKJ+L73tQdr0N+dUahwstuBeCOkmkJLbN6bCK/RIU8nVW9QM8M
+          DPiYjX7rFJ+2UEP7p+NZxA==
+          -----END CERTIFICATE-----
+      - name: orchestrator-https
+        host: orchestrator
+        service: orchestrator-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          MIIDDDCCAfSgAwIBAgIBATANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtpbmdy
+          ZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYwHhcNMjYxMTI1MTY1NjM1WhcNMjgxMTI0
+          MTY1NjM2WjAmMSQwIgYDVQQDDBtpbmdyZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYw
+          ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCiMI2VXT4AHx6EO7rXBqfK
+          dBUxBjIdFoHiCa53p6gFuA+Eyp1rsJburVvG5pJBJ6RsysNP6LaxD2hiZHsLiu4z
+          vZELJ/hLY+nfLwPdZgSzPKjRs3R81qNIMZRjWd6x8+SH7pJTER4+PHMFeNOwy+bt
+          w+2nBRVyovumnipjwDgyId/UN/HAcHc+cVDskvTVJyo0ntxGgMK7Wxe9Dtwkt+WR
+          QURIzqlxRx3sZpO/04g/cEYZRm7tk92UNszWJgCPBN6hdIY8GHO8+D9oSc6u9Qfm
+          B7EITcx8d5WdGvCjzdi+4XplCZ535R9LYP6TVbCT6AuiQsmy9+FET/Z7ZoviiPVz
+          AgMBAAGjRTBDMA4GA1UdDwEB/wQEAwICpDASBgNVHRMBAf8ECDAGAQH/AgEAMB0G
+          A1UdDgQWBBT0kt+AWQ61Wd31mIUKZTIpDtpWDzANBgkqhkiG9w0BAQsFAAOCAQEA
+          kPxlKNWaS2JhjpINm/z6Hg40+VryhFl20xghtk51Z/W2nY3TflyHdjYGTTfmCu5+
+          9amQkcmeNIsZp03ZG/XCeO1zbentI10nLskhtmUBlFT7B74cGvDGdy0rwyIJeJMt
+          rOlxfHZczgWajCuVBAtyvUkLAUncU+VCraYrnHAygeoPKtEW7WcuSJpub84mUzBW
+          KzmG+agA3xlWeLP8sle2p4Ydtf77oq/xieHZkljYZkEFD9IjmntFi8BAzIoOG3ZX
+          3XtrbY5nHUh53iZKJ+L73tQdr0N+dUahwstuBeCOkmkJLbN6bCK/RIU8nVW9QM8M
+          DPiYjX7rFJ+2UEP7p+NZxA==
+          -----END CERTIFICATE-----
+      - name: console-https
+        host: console
+        service: console-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          MIIDDDCCAfSgAwIBAgIBATANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtpbmdy
+          ZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYwHhcNMjYxMTI1MTY1NjM1WhcNMjgxMTI0
+          MTY1NjM2WjAmMSQwIgYDVQQDDBtpbmdyZXNzLW9wZXJhdG9yQDE3OTU2MjU3OTYw
+          ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCiMI2VXT4AHx6EO7rXBqfK
+          dBUxBjIdFoHiCa53p6gFuA+Eyp1rsJburVvG5pJBJ6RsysNP6LaxD2hiZHsLiu4z
+          vZELJ/hLY+nfLwPdZgSzPKjRs3R81qNIMZRjWd6x8+SH7pJTER4+PHMFeNOwy+bt
+          w+2nBRVyovumnipjwDgyId/UN/HAcHc+cVDskvTVJyo0ntxGgMK7Wxe9Dtwkt+WR
+          QURIzqlxRx3sZpO/04g/cEYZRm7tk92UNszWJgCPBN6hdIY8GHO8+D9oSc6u9Qfm
+          B7EITcx8d5WdGvCjzdi+4XplCZ535R9LYP6TVbCT6AuiQsmy9+FET/Z7ZoviiPVz
+          AgMBAAGjRTBDMA4GA1UdDwEB/wQEAwICpDASBgNVHRMBAf8ECDAGAQH/AgEAMB0G
+          A1UdDgQWBBT0kt+AWQ61Wd31mIUKZTIpDtpWDzANBgkqhkiG9w0BAQsFAAOCAQEA
+          kPxlKNWaS2JhjpINm/z6Hg40+VryhFl20xghtk51Z/W2nY3TflyHdjYGTTfmCu5+
+          9amQkcmeNIsZp03ZG/XCeO1zbentI10nLskhtmUBlFT7B74cGvDGdy0rwyIJeJMt
+          rOlxfHZczgWajCuVBAtyvUkLAUncU+VCraYrnHAygeoPKtEW7WcuSJpub84mUzBW
+          KzmG+agA3xlWeLP8sle2p4Ydtf77oq/xieHZkljYZkEFD9IjmntFi8BAzIoOG3ZX
+          3XtrbY5nHUh53iZKJ+L73tQdr0N+dUahwstuBeCOkmkJLbN6bCK/RIU8nVW9QM8M
+          DPiYjX7rFJ+2UEP7p+NZxA==
+          -----END CERTIFICATE-----
+  - name: "test1"
+    image: "rhel-10-1-patched-20261120"
+    bootloader: efi
+    memory: "4G"
+    cores: 2
+    image_size: "40Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "nodes"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: test1.lab
+      hostname: test1
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+      users:
+        - name: ansible
+          sudo: ALL=(ALL) NOPASSWD:ALL
+          shell: /bin/bash
+          plain_text_passwd: redhat
+          ssh_authorized_keys:
+            -           ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBNa8EEM5+iyYBXQomZ1yqnfh/xGadHP6et1EffZknbO cve-demo
+      runcmd:
+        - [ sh, -c, "sed -i 's/^apply_updates.*/apply_updates = no/' /etc/dnf/automatic.conf || true" ]
+        - [ sh, -c, "systemctl disable --now dnf-automatic.timer dnf-automatic-install.timer || true" ]
+  - name: "web1"
+    image: "rhel-10-1-patched-20261120"
+    bootloader: efi
+    memory: "4G"
+    cores: 2
+    image_size: "40Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "nodes"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: web1.lab
+      hostname: web1
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+      users:
+        - name: ansible
+          sudo: ALL=(ALL) NOPASSWD:ALL
+          shell: /bin/bash
+          plain_text_passwd: redhat
+          ssh_authorized_keys:
+            -           ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBNa8EEM5+iyYBXQomZ1yqnfh/xGadHP6et1EffZknbO cve-demo
+      runcmd:
+        - [ sh, -c, "sed -i 's/^apply_updates.*/apply_updates = no/' /etc/dnf/automatic.conf || true" ]
+        - [ sh, -c, "systemctl disable --now dnf-automatic.timer dnf-automatic-install.timer || true" ]

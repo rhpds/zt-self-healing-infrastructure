@@ -1,0 +1,84 @@
+---
+- name: Create inventory
+  hosts: localhost
+  gather_facts: false
+  tasks:
+  - name: Add bastion host
+    ansible.builtin.add_host:
+      name: "{{ lookup('ansible.builtin.env', 'BASTION_HOST') }}"
+      ansible_ssh_host: "{{ lookup('ansible.builtin.env', 'BASTION_HOST') }}"
+      ansible_ssh_port: "{{ lookup('ansible.builtin.env', 'BASTION_PORT') }}"
+      ansible_ssh_user: "{{ lookup('ansible.builtin.env', 'BASTION_USER') }}"
+      ansible_ssh_pass: "{{ lookup('ansible.builtin.env', 'BASTION_PASSWORD') }}"
+  - name: Add nodes
+    ansible.builtin.add_host:
+      name: "{{ item }}"
+      ansible_ssh_host: "{{ item }}"
+      ansible_ssh_port: "{{ lookup('ansible.builtin.env', 'BASTION_PORT') }}"
+      ansible_ssh_user: "{{ lookup('ansible.builtin.env', 'BASTION_USER') }}"
+      ansible_ssh_pass: "{{ lookup('ansible.builtin.env', 'BASTION_PASSWORD') }}"
+      ansible_python_interpreter: /usr/libexec/platform-python
+    loop:
+      - web1
+      - test1
+      - satellite
+- name: Demo Playbook for the ansible-runner API
+  hosts: all:!localhost
+  gather_facts: false
+  tasks:
+
+  - ansible.builtin.wait_for_connection:
+
+  - name: Create a directory if it does not exist
+    ansible.builtin.file:
+      path: "/tmp/setup-scripts/"
+      state: directory
+      mode: '0755'
+
+  - name: Set config_host variable with ansible_host value
+    set_fact:
+      config_host: "{{ ansible_host }}"
+
+  - name: Check if setup-host.sh exists
+    ansible.builtin.stat:
+      path: "./setup-{{ config_host }}.sh"
+    delegate_to: localhost
+    register: r_script_test
+
+  - name: Copy script file
+    when: r_script_test.stat.exists
+    copy:
+      src: "./setup-{{ ansible_host }}.sh"
+      dest: "/tmp/setup-scripts/setup-{{ config_host }}.sh"
+    register: r_result
+
+  - name: Execute setup-host.sh if it exists
+    when: r_script_test.stat.exists
+    shell: "sh -x /tmp/setup-scripts/setup-{{ config_host }}.sh > /tmp/setup-scripts/setup-{{ config_host }}.log 2>&1"
+    become: true
+    ignore_errors: true
+    register: r_result
+
+  - name: Output script result
+    ansible.builtin.debug:
+      msg: "{{ r_result.stdout | default('') }}"
+    when: r_script_test.stat.exists
+
+- name: Fetch Satellite remote execution proxy public key
+  hosts: satellite
+  gather_facts: false
+  tasks:
+    - name: Read foreman-proxy public key
+      ansible.builtin.command: cat /usr/share/foreman-proxy/.ssh/id_rsa_foreman_proxy.pub
+      register: proxy_key_cmd
+      changed_when: false
+
+- name: Authorize Satellite proxy on clients
+  hosts: web1,test1
+  gather_facts: false
+  tasks:
+    - name: Append proxy key to ansible authorized_keys
+      ansible.builtin.authorized_key:
+        user: ansible
+        key: "{{ hostvars['satellite']['proxy_key_cmd'].stdout }}"
+        state: present

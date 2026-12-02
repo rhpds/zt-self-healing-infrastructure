@@ -1,0 +1,21 @@
+lab:
+  name: "Red Hat Self-Healing Infrastructure"
+  shortname: "self-healing-infrastructure"
+  maintainer: "Matthew Yee (myee@redhat.com)"
+
+  description:
+    summary: "Automatically detect, validate, and remediate a live CVE across production and pre-production using Satellite, Event-Driven Ansible, AAP, Automation Orchestrator, and Red Hat AI."
+    goal: "Trigger the Satellite -> EDA -> Automation Orchestrator self-healing workflow, approve two AI-reviewed gates, and watch production get patched and re-verified."
+    concepts:
+     - "Red Hat Satellite"
+     - "Event-Driven Ansible"
+     - "Ansible Automation Platform"
+     - "Automation Orchestrator"
+     - "Red Hat AI"
+     - "CVE remediation"
+    use_case: "Closed-loop, AI-gated vulnerability remediation"
+    time_to_complete: "30"
+
+  git_ref:
+    production: "main"
+    development: "main"

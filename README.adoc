@@ -1,0 +1,54 @@
+= Self-Healing Infrastructure
+
+A Red Hat demo environment that remediates a live CVE end to end with no
+human in the loop until two explicit gates. Built for the ZeroTouch/showroom
+platform in the same shape as `zt-satellite-iss`.
+
+== What is in the lab
+
+Four virtual machines on one network:
+
+* `satellite.lab` - Red Hat Satellite (preseeded with the demo CVE, `+web1.lab+` and `+test1.lab+` registered, remote execution wired to `+ansible+` with sudo)
+* `sno.lab` - Single Node OpenShift running AAP 2.7 (with Event-Driven Ansible), Automation Orchestrator, and the Red Hat AI integration to a remote model server
+* `web1.lab` - the production RHEL 10 host
+* `test1.lab` - the pre-provisioned test environment
+
+== Image provenance
+
+The SNO image (`sno-self-healing-2026-12-02`) is a point-in-time clone of the
+running automation-orchestrator demo cluster (OpenShift 4.22.18, AAP 2.7,
+Automation Orchestrator 2026.8), verified to boot with no network access and
+to serve AAP, Automation Orchestrator, and the console. It carries:
+
+* the full demo state: 6 Automation Orchestrator workflows including
+  **Self-Healing Infrastructure Validation** (the lab flow) and **CVE Demo Reset**,
+  1500+ recorded executions, AAP credentials/projects/execution environments,
+* both databases folded onto the boot disk as hostPath volumes (`/var/lib/lab-pg`),
+  so the image boots standalone with no external storage,
+* `imagePullPolicy: IfNotPresent` patches and all container images cached in
+  CRI-O, so nothing needs to be downloaded at provision time,
+* three short-host OpenShift Routes (`aap`, `orchestrator`, `console`) so the
+  ZeroTouch/showroom gateway can expose the apps with short SNI,
+* an nftables DNAT rule (`lab-ingress-dnat.service`) that forwards the SNO's
+  `eth0` ports 80/443 to the router, so Satellite can reach the EDA webhook.
+
+See link:docs/image.md[docs/image.md] for the full build and verification log.
+
+The Satellite image (`satellite-server-1-6-19-11-04-26`) is the same one the
+live automation-orchestrator demo runs, with the demo CVE (`ca-certificates`,
+`libbrotli`) preseeded.
+
+== Local build
+
+[source,bash]
+----
+utilities/lab-build
+utilities/lab-serve   # http://localhost:8443/index.html
+utilities/lab-clean
+----
+
+== Deploying
+
+Point the ZeroTouch/showroom platform at this git repo. The image library
+must already contain `sno-self-healing-2026-12-02` (exported as
+`gs://rhdp_images/sno-self-healing-2026-12-02.qcow2`).

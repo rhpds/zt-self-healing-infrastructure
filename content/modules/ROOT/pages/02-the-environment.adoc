@@ -1,0 +1,86 @@
+:imagesdir: ../assets/images
+
+== The Environment
+
+Before triggering the event, get to know the four hosts. Use the tabs at the
+top of the lab.
+
+=== Satellite
+
+Log into the Satellite Web UI at the `satellite.lab` tab with the credentials
+from the previous module.
+
+In Satellite, you'll see two registered hosts: `+web1.lab+` (production) and
+`+test1.lab+` (the test environment). Both were seeded with two deliberately
+vulnerable packages:
+
+* `+ca-certificates+` (Critical)
+* `+libbrotli+` (Important)
+
+You can confirm the installed versions on either host from their detail page
+in Satellite, under the Packages tab, or from a terminal:
+
+[source,bash]
+----
+rpm -q ca-certificates libbrotli
+----
+
+[source,bash]
+----
+dnf updateinfo list installed --security
+----
+
+=== Satellite vulnerability data
+
+Open *Hosts -> web1.lab -> Vulnerability* in Satellite. The two seeded
+packages are reported with their available errata, and Satellite can fix them:
+
+* `+RHSA-2026:88455+` - Critical: ca-certificates security update
+* `+RHSA-2026:90449+` - Important: libbrotli security update
+
+The Satellite is wired to the on-premises Red Hat Lightspeed vulnerability
+service, so these appear as fixable CVEs.
+
+=== Event-Driven Ansible
+
+The SNO runs Event-Driven Ansible as part of AAP. The webhook that Satellite
+calls is already configured: `AAP EDA Webhook - SNO`, pointed at the
+`Satellite REX Events` EDA activation.
+
+You can see the activation in the AAP Web UI under `Automation Decisions ->
+Activations`. It fires when a REX job succeeds on `+web1.lab+`, and hands the
+event to the relay job template `AO - Relay Satellite Event`, which calls
+Automation Orchestrator.
+
+=== Automation Orchestrator
+
+The SNO also runs Automation Orchestrator. Log into it with the credentials
+from the previous module.
+
+Open the *Workflows* page. The one you want is **Self-Healing Infrastructure
+Validation**. Its trigger path is `self-healing-cve`; `CVE Pre-Production
+Validation` (marked as the demo original) is the pre-production variant and is
+not used in this lab.
+
+The workflow:
+
+[arabic]
+. validates the trigger event (REX job succeeded on `+web1.lab+`),
+. runs the CVE finder to query Satellite's vulnerability data and select the
+   fix with a policy (Critical before Important, smallest package set, newest
+   first),
+. asks Red Hat AI (through the RHAII integration) for a short advisory brief,
+   which an AAP job validates against the facts before you ever see it,
+. waits for your approval to launch the test environment,
+. launches `+test1.lab+`, installs and smoke-tests the fix there,
+. asks Red Hat AI to analyze the smoke test and draft the production advisory
+   brief, again validated by the deterministic guard,
+. waits for your approval for production,
+. patches `+web1.lab+` and smoke-tests it,
+. and finishes with a run summary.
+
+=== A word on the test environment
+
+`+test1.lab+` is a clone of the same RHEL 10 image, pre-provisioned with the
+same vulnerable packages. The workflow validates the fix there before
+touching production. Nothing leaves the lab.

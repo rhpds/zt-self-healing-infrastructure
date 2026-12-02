@@ -1,0 +1,38 @@
+:imagesdir: ../assets/images
+
+== The AI Gate, Then Production
+
+=== Gate 2 - approve production
+
+Before anything touches production, the workflow asks Red Hat AI to analyze
+the smoke test results and draft the production advisory. The guard then
+checks it again, and you see:
+
+* `test1.lab verification` - the test environment passed,
+* `smoke test` - the system is healthy,
+* `installed versions` - the exact NVRAs the test environment now carries,
+* `transaction changed ...` - only the required packages moved,
+* the AI advisory brief, validated by the guard.
+
+Click **Approve**.
+
+=== Production
+
+The workflow now applies the exact same transaction to `+web1.lab+`:
+
+[arabic]
+. **Patch production web1.lab** - the same RPMs, audited the same way,
+. **Verify production web1.lab** - the NVRAs, the `dnf updateinfo` list, the
+   smoke test, and confirmation that the CVE no longer applies,
+. **Run summary** - the CVE, erratum, packages, every AAP job URL, and the
+   brief sources used at both gates.
+
+=== Watch Satellite agree
+
+Back in Satellite, *Hosts -> web1.lab -> Vulnerability* now shows the CVE as
+fixed (or no longer applicable), and Satellite's self-managed vulnerability
+data agrees because the host's package profile was re-uploaded and
+re-checked.
+
+You just ran the whole loop: detect, analyze, gate, fix, verify - with AI
+advising at every decision and a human approving both gates.

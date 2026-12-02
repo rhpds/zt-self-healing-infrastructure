@@ -1,0 +1,8 @@
+name: modules
+version: master
+
+asciidoc:
+  attributes:
+    lab_name: "Self-Healing Infrastructure"
+    release-version: master
+    page-pagination: true

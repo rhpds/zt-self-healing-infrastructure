@@ -1,0 +1,52 @@
+:imagesdir: ../assets/images
+
+== What You Did
+
+[arabic]
+. Caused an event on `+web1.lab+` (a Satellite REX job)
+. Satellite fired a webhook to Event-Driven Ansible
+. Event-Driven Ansible relayed the event to Automation Orchestrator
+. Red Hat AI selected the CVE and drafted the fix plan
+. You approved the test environment gate
+. The fix was applied and smoke-tested on `+test1.lab+`
+. Red Hat AI analyzed the smoke test and drafted the production advisory
+. You approved the production gate
+. The fix was applied to `+web1.lab+` and verified
+. Satellite agrees the CVE is fixed
+
+This is the self-healing pattern: the system detects, the AI advises,
+deterministic policy checks, and a human decides.
+
+== Resetting the lab
+
+Run the **CVE Demo Reset** workflow in Automation Orchestrator to restore the
+seeded vulnerable packages on `+web1.lab+` and `+test1.lab+`. The reset:
+
+* reinstalls the vulnerable builds,
+* re-registers the hosts' package profiles to Satellite,
+* removes stale host records,
+* and polls until Satellite reports the CVEs as applicable again.
+
+A green reset means the lab is ready for the next person.
+
+== Troubleshooting
+
+[cols="2a,3a"]
+|===
+|Symptom |What to check
+
+|No AO run after a REX job
+|The AAP activation's rules-fired count (Automation Decisions -> Activations). If it did not increment, the webhook did not arrive; check Satellite -> Administer -> Settings -> Webhooks.
+
+|The relay job failed
+|The `AO - Relay Satellite Event` job in AAP Jobs view. Its output points at the AO ingest endpoint; a 401 means the AO service account credential, a 404 means the webhook path.
+
+|The finder found no CVE
+|`+web1.lab+` package profile may be stale. Run `insights-client` on the host and check Hosts -> web1.lab -> Vulnerability again.
+
+|Approvals are empty
+|The approval belongs to the run; open the run and click the approval node. If you rejected a gate, re-run the workflow.
+
+|test1.lab is not reachable
+|It is pre-provisioned and registered. Check its status in Satellite; the reset workflow deletes and recreates it.
+|===

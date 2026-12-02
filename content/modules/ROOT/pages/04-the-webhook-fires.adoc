@@ -1,0 +1,33 @@
+:imagesdir: ../assets/images
+
+== Watch the Webhook Fire
+
+=== The event
+
+Open the Satellite UI again and look at the job invocation you triggered in
+the previous module: *Hosts -> web1.lab -> Jobs*. It should show **Success**.
+
+Satellite then sends the webhook to the AAP EDA activation. The relay job
+template posts the event payload to Automation Orchestrator.
+
+=== See it in Event-Driven Ansible
+
+In the AAP Web UI, open *Automation Decisions -> Activations* and select
+**Satellite REX Events** (the `CVE Pre-Prod Validation` activation). The
+*Rules fired* counter increments each time the webhook arrives.
+
+=== See it in Automation Orchestrator
+
+In the Automation Orchestrator UI, open the **Runs** page for the
+**Self-Healing Infrastructure Validation** workflow. A new run appears with
+the trigger payload, including the webhook id and the job invocation id from
+Satellite.
+
+[NOTE]
+====
+If no run appears after a minute, check the AAP *Jobs* view: the relay job
+`AO - Relay Satellite Event` is what calls Automation Orchestrator. If the
+relay failed, the webhook is not reaching the orchestrator; check that the
+Satellite webhook is enabled under Satellite -> Administer -> Settings ->
+Webhooks.
+====

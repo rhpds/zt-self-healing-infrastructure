@@ -1,0 +1,45 @@
+---
+antora:
+  name: modules
+  dir: www
+  modules:
+    - name: "01-introduction"
+      label: "Introduction"
+      solveButton: true
+    - name: "02-the-environment"
+      label: "The environment"
+      solveButton: true
+    - name: "03-causing-the-event"
+      label: "Cause the event"
+      solveButton: true
+    - name: "04-the-webhook-fires"
+      label: "The webhook fires"
+      solveButton: true
+    - name: "05-the-ai-finder"
+      label: "The AI finder"
+      solveButton: true
+    - name: "06-test-environment-gate"
+      label: "Test environment gate"
+      solveButton: true
+    - name: "07-ai-gate-and-production"
+      label: "AI gate and production"
+      solveButton: true
+    - name: "08-conclusion-and-reset"
+      label: "Conclusion and reset"
+      solveButton: false
+
+tabs:
+  - name: "Satellite Web UI"
+    url: https://satellite-${guid}.${domain}/
+  - name: "satellite.lab terminal"
+    url: /wetty_satellite/ssh/root
+  - name: "AAP Web UI"
+    url: https://aap-${guid}.${domain}/
+  - name: "Automation Orchestrator UI"
+    url: https://orchestrator-${guid}.${domain}/
+  - name: "OpenShift Console"
+    url: https://console-${guid}.${domain}/
+  - name: "web1.lab terminal"
+    url: /wetty_web1/ssh/ansible
+  - name: "test1.lab terminal"
+    url: /wetty_test1/ssh/ansible

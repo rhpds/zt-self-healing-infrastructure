@@ -1,0 +1,40 @@
+:imagesdir: ../assets/images
+
+== The AI Finder
+
+Open the run in Automation Orchestrator and click through the nodes. The
+first thing the workflow does is ask Satellite for the applicable fix.
+
+=== The finder
+
+The **Find the CVE and fixed RPMs** node runs an AAP job that queries
+Satellite's Lightspeed vulnerability service for `+web1.lab+`, then applies a
+deterministic selection policy to the fixable candidates:
+
+. Critical before Important
+. smallest package set first
+. newest CVE first (the query is sorted by public date descending)
+
+The node output shows the selected CVE, its severity, the erratum, and the
+exact RPMs to install - not "update everything", but precisely the builds the
+CVE requires. The CVE you see depends on what Satellite reports; with the
+two seeded packages it is one of:
+
+* `+RHSA-2026:88455+` - Critical: ca-certificates
+* `+RHSA-2026:90449+` - Important: libbrotli
+
+=== The AI advisor
+
+Before you are asked to approve anything, the workflow asks Red Hat AI for a
+short advisory paragraph explaining the finding: why this CVE, what the
+transaction touches, and what stays exposed if it is not applied. The model
+(RHAII, `qwen3.5-9b`) sees only the workflow facts.
+
+A second, deterministic AAP job (`AO - Approval Brief`) then checks the
+paragraph against the facts and substitutes a rules-based version if it
+invents anything, goes over budget, or recommends a decision. The guard
+publishes `brief_source` on the run: `model` if the AI text passed, `rules`
+if it did not.
+
+Click through the **Guard: test environment gate brief** node to see both
+artifacts and which source was used.

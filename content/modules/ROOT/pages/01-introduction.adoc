@@ -1,0 +1,68 @@
+:imagesdir: ../assets/images
+
+== Self-Healing Infrastructure
+
+In this lab you will run a closed-loop remediation end to end. A Satellite
+remote execution job on a production host kicks off an automated workflow that:
+
+. detects the event through Event-Driven Ansible,
+. finds the applicable CVE and the exact RPMs that fix it with Red Hat AI,
+. launches a pre-provisioned test environment and validates the fix there,
+. asks you to approve the fix for production, with an AI-written advisory
+  brief reviewed by a deterministic guard,
+. applies the same fix to production and smoke-tests it,
+. and reports the result.
+
+Everything runs unattended except the two human gates, which is the whole
+point: AI advises, deterministic policy decides what reaches you, and humans
+decide what ships.
+
+== Lab Environment
+
+[arabic]
+. `+satellite.lab+` - Red Hat Satellite (preinstalled, preseeded with the demo CVE)
+. `+sno.lab+` - Single Node OpenShift (preinstalled) running:
+*** Ansible Automation Platform (AAP) 2.7 with Event-Driven Ansible
+*** Automation Orchestrator (the workflow engine)
+*** Red Hat OpenShift AI integration to a remote model server (RHAII)
+. `+web1.lab+` - the production RHEL 10 host
+. `+test1.lab+` - the pre-provisioned test environment, a clone of `+web1.lab+`
+
+== Credentials
+
+These are the lab image credentials. You can copy and paste each of them.
+
+.Satellite Web UI (`admin`)
+[source,js]
+----
+bc31c9a6-9ff0-11ec-9587-00155d1b0702
+----
+
+.AAP Web UI (`admin`)
+[source,js]
+----
+AM2kPnT/QdmzOh0v+ITZ+qF3
+----
+
+.Automation Orchestrator UI (`admin`)
+[source,js]
+----
+YUyf3BtKX5KKe4FRf5Sc7NskN/X0RDKz
+----
+
+.web1.lab and test1.lab (user `ansible`, password `redhat`)
+[source,js]
+----
+redhat
+----
+
+== What you'll do
+
+[arabic]
+. Explore the environment: Satellite, AAP, Automation Orchestrator.
+. Cause the event: run a harmless remote execution job on `+web1.lab+`.
+. Watch the Satellite webhook fire and Event-Driven Ansible relay it.
+. Watch the AI finder select the CVE and produce the fixed-package list.
+. Approve the fix for the test environment, and watch it get applied and smoke-tested.
+. Approve the fix for production, and watch it get applied and verified.
+. Re-run the reset workflow to restore the lab for the next attendee.

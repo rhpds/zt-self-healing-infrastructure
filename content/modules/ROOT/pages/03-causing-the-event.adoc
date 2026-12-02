@@ -1,0 +1,40 @@
+:imagesdir: ../assets/images
+
+== Cause the Event
+
+The workflow is triggered by a *successful remote execution job* on
+`+web1.lab+`. Any successful REX job works. In this lab we use a harmless
+`uptime` command.
+
+=== Run the job from Satellite's UI
+
+. In Satellite, open *Hosts -> web1.lab*.
+. Click *Run job*.
+. Select the job template **Run Command - Script Default**.
+. Enter `uptime` as the command and click *Next*, then *Run job*.
+
+=== ...or from a terminal on satellite.lab
+
+[source,bash]
+----
+ssh root@satellite.lab
+----
+[source,bash]
+----
+hammer job-invocation create \
+  --job-template "Run Command - Script Default" \
+  --search-query "name = web1.lab" \
+  --inputs command=uptime \
+  --async
+----
+
+=== What happens next
+
+Satellite runs the job through its proxy as the `ansible` user with `sudo`.
+When the job succeeds, Satellite's webhook posts the event to the AAP EDA
+activation. The relay job template posts it to Automation Orchestrator on
+the `self-healing-cve` webhook path.
+
+You don't need to wait for the next module to see it move. Give it about ten
+seconds, then open the AAP Web UI and check `Automation Decisions ->
+Activations`: the activation's rules-fired count increases by one.

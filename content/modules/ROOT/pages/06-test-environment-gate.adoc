@@ -1,0 +1,46 @@
+:imagesdir: ../assets/images
+
+== Approve and Validate on the Test Environment
+
+=== Gate 1 - launch the test environment
+
+The first gate asks you to approve launching the test environment and
+validating the fix there. It shows you:
+
+* the CVE, severity and erratum,
+* the exact RPMs to install,
+* and the AI-written advisory brief (validated by the guard).
+
+Click **Approve** in the Automation Orchestrator UI (or use the Approvals
+page). The workflow continues:
+
+[arabic]
+. **Launch and configure test1.lab** - registers `+test1.lab+` to Satellite
+   with the RHEL 10 activation key, makes sure it carries the same
+   vulnerable package versions as production, and uploads an insights
+   report,
+. **Install the fix on test1.lab** - installs exactly the required builds
+   (not the whole erratum), audits that nothing else on the host changed,
+   and smoke-tests the system,
+. **Verify test1.lab** - confirms the NVRAs, that the CVE no longer applies,
+   and publishes the smoke-test result.
+
+Open the **Install the fix on test1.lab** and **Verify test1.lab** nodes and
+read the output. Notice:
+
+* the transaction only touches the required packages,
+* `changed_packages` lists exactly what moved,
+* `untouched_packages` lists what did not (everything else),
+* `unexpected_changes` is empty.
+
+=== Smoke test
+
+The smoke test is a system health check: no failed systemd units, `sshd`
+active, `dnf check` reports a consistent dependency graph. On a real
+application host this is where an HTTP or service check would run.
+
+=== If something fails
+
+If the verification fails, the workflow stops before production. You can
+re-run it after fixing the cause, or run the **CVE Demo Reset** workflow to
+restore the seeded state and start over.
