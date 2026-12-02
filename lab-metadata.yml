@@ -1,6 +1,6 @@
 lab:
   name: "Red Hat Self-Healing Infrastructure"
-  shortname: "self-healing-infrastructure"
+  shortname: "zt-self-healing-infrastructure"
   maintainer: "Matthew Yee (myee@redhat.com)"
 
   description:
