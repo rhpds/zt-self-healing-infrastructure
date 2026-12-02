@@ -214,7 +214,7 @@ virtualmachines:
           DPiYjX7rFJ+2UEP7p+NZxA==
           -----END CERTIFICATE-----
   - name: "test1"
-    image: "rhel-10-1-patched-20261120"
+    image: "rhel-10-1-04-15-26"
     bootloader: efi
     memory: "4G"
     cores: 2
@@ -241,7 +241,7 @@ virtualmachines:
         - [ sh, -c, "sed -i 's/^apply_updates.*/apply_updates = no/' /etc/dnf/automatic.conf || true" ]
         - [ sh, -c, "systemctl disable --now dnf-automatic.timer dnf-automatic-install.timer || true" ]
   - name: "web1"
-    image: "rhel-10-1-patched-20261120"
+    image: "rhel-10-1-04-15-26"
     bootloader: efi
     memory: "4G"
     cores: 2
