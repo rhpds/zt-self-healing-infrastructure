@@ -41,13 +41,13 @@ bc31c9a6-9ff0-11ec-9587-00155d1b0702
 .AAP Web UI (`admin`)
 [source,js]
 ----
-AM2kPnT/QdmzOh0v+ITZ+qF3
+redhat1234
 ----
 
 .Automation Orchestrator UI (`admin`)
 [source,js]
 ----
-YUyf3BtKX5KKe4FRf5Sc7NskN/X0RDKz
+redhat1234!Red
 ----
 
 .web1.lab and test1.lab (user `ansible`, password `redhat`)

@@ -19,10 +19,20 @@ OpenShift 4.22.18, AAP 2.7, Automation Orchestrator 2026.8) in GCP project
   DEPRECATED.
 * `sno-boot-self-healing-lab-v6-2026-12-02` - v5 + three short-host OpenShift
   Routes (`aap`, `orchestrator`, `console`) for the showroom gateway.
+  Verified end to end through the route (Console 200, AAP 200, AO 200, ping 200).
+  DEPRECATED.
+* `sno-self-healing-2026-12-04` - v6 + rotated credentials: AAP admin
+  `admin`/`redhat1234`, Automation Orchestrator admin `admin`/`redhat1234!Red`
+  (AO enforces 14+ chars and 3 character classes). Verified again on the
+  rebuilt image: node Ready, AAP token auth HTTP 201, AO login HTTP 200.
   **Current.**
 
-`gs://rhdp_images/sno-self-healing-2026-12-02.qcow2` is the export of the
+`gs://rhdp_images/sno-self-healing-2026-12-04.qcow2` is the export of the
 current image for the RHDP image library.
+
+The credential values above are the lab image's baked credentials. They are
+public in the lab content by design; they must not be used for the live
+automation-orchestrator demo instance.
 
 == Verification gates performed
 
@@ -36,6 +46,8 @@ current image for the RHDP image library.
 . Verified end to end through the route: OpenShift Console 200, AAP 200,
   Automation Orchestrator 200, AAP controller ping 200.
 . Verified again on the v6 image after the route change: same results.
+. Verified again on the 2026-12-04 image after credential rotation
+  (AAP token 201 with `admin:redhat1234`; AO login 200 with `admin:redhat1234!Red`).
 
 == Boot recipe
 
@@ -44,7 +56,7 @@ The disk contains everything; boot it standalone. no extra disks.
 [source,bash]
 ----
 gcloud compute instances create sno-clone \
-  --image=sno-boot-self-healing-lab-v6-2026-12-02 \
+  --image=sno-self-healing-2026-12-04 \
   --machine-type=e2-standard-16 --zone=us-central1-a \
   --network=default --no-address \
   --service-account=<dedicated SA> --scopes=cloud-platform

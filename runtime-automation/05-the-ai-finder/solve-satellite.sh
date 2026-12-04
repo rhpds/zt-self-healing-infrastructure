@@ -2,7 +2,7 @@
 set -x
 OTOK=$(curl -sk -X POST https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"YUyf3BtKX5KKe4FRf5Sc7NskN/X0RDKz"}' \
+  -d '{"username":"admin","password":"redhat1234!Red"}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 WF_ID=f50d0b2f-e97c-4c26-9be1-7ef5e5b3e6e6
 echo "--- latest executions of Self-Healing Infrastructure Validation ($WF_ID):"

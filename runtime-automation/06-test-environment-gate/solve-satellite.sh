@@ -2,7 +2,7 @@
 set -x
 OTOK=$(curl -sk -X POST https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"YUyf3BtKX5KKe4FRf5Sc7NskN/X0RDKz"}' \
+  -d '{"username":"admin","password":"redhat1234!Red"}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 PENDING=$(curl -sk -H "Authorization: Bearer $OTOK" \
   "https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/approvals?limit=10" \

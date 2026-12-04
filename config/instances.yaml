@@ -99,7 +99,7 @@ virtualmachines:
           Verify return code: 0 (ok)
           ---
   - name: "sno"
-    image: "sno-self-healing-2026-12-02"
+    image: "sno-self-healing-2026-12-04"
     bootloader: efi
     memory: "64G"
     cores: 16

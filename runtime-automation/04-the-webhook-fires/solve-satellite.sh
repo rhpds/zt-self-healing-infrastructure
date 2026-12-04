@@ -5,7 +5,7 @@ hammer -u admin -p "$SAT_PASSWORD" job-invocation list --search "web1.lab" | hea
 echo '--- AO executions for Self-Healing Infrastructure Validation:'
 OTOK=$(curl -sk -X POST https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"YUyf3BtKX5KKe4FRf5Sc7NskN/X0RDKz"}' \
+  -d '{"username":"admin","password":"redhat1234!Red"}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 curl -sk -H "Authorization: Bearer $OTOK" \
   "https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/workflows" \

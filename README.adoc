@@ -15,7 +15,7 @@ Four virtual machines on one network:
 
 == Image provenance
 
-The SNO image (`sno-self-healing-2026-12-02`) is a point-in-time clone of the
+The SNO image (`sno-self-healing-2026-12-04`) is a point-in-time clone of the
 running automation-orchestrator demo cluster (OpenShift 4.22.18, AAP 2.7,
 Automation Orchestrator 2026.8), verified to boot with no network access and
 to serve AAP, Automation Orchestrator, and the console. It carries:
@@ -50,5 +50,5 @@ utilities/lab-clean
 == Deploying
 
 Point the ZeroTouch/showroom platform at this git repo. The image library
-must already contain `sno-self-healing-2026-12-02` (exported as
-`gs://rhdp_images/sno-self-healing-2026-12-02.qcow2`).
+must already contain `sno-self-healing-2026-12-04` (exported as
+`gs://rhdp_images/sno-self-healing-2026-12-04.qcow2`).
