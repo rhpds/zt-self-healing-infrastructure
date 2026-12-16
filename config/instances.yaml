@@ -207,3 +207,39 @@ virtualmachines:
           cF4rMIR2N4/DzXMn6Xz+KLbciGGZ+1XmpYQ7a/TbCu9mDQcFTobCk4HsxtqFEye8
           vsVZd75sLz+Z
           -----END CERTIFICATE-----
+  - name: "test1"
+    image: "rhel-10-1-11-13-25"
+    bootloader: efi
+    register_satellite: false
+    memory: "4G"
+    cores: 1
+    image_size: "40Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "nodes"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: test1.lab
+      hostname: test1
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+  - name: "web1"
+    image: "rhel-10-1-11-13-25"
+    bootloader: efi
+    register_satellite: false
+    memory: "4G"
+    cores: 1
+    image_size: "40Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "nodes"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: web1.lab
+      hostname: web1
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true

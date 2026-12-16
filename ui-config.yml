@@ -41,3 +41,7 @@ tabs:
     url: https://ao-${guid}.${domain}/
   - name: "ao.lab terminal"
     url: /wetty_ao/ssh/root
+  - name: "web1.lab terminal"
+    url: /wetty_web1/ssh/root
+  - name: "test1.lab terminal"
+    url: /wetty_test1/ssh/root
