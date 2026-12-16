@@ -19,8 +19,6 @@
       ansible_ssh_pass: "{{ lookup('ansible.builtin.env', 'BASTION_PASSWORD') }}"
       ansible_python_interpreter: /usr/libexec/platform-python
     loop:
-      - web1
-      - test1
       - satellite
 - name: Demo Playbook for the ansible-runner API
   hosts: all:!localhost
@@ -64,21 +62,3 @@
       msg: "{{ r_result.stdout | default('') }}"
     when: r_script_test.stat.exists
 
-- name: Fetch Satellite remote execution proxy public key
-  hosts: satellite
-  gather_facts: false
-  tasks:
-    - name: Read foreman-proxy public key
-      ansible.builtin.command: cat /usr/share/foreman-proxy/.ssh/id_rsa_foreman_proxy.pub
-      register: proxy_key_cmd
-      changed_when: false
-
-- name: Authorize Satellite proxy on clients
-  hosts: web1,test1
-  gather_facts: false
-  tasks:
-    - name: Append proxy key to ansible authorized_keys
-      ansible.builtin.authorized_key:
-        user: ansible
-        key: "{{ hostvars['satellite']['proxy_key_cmd'].stdout }}"
-        state: present
