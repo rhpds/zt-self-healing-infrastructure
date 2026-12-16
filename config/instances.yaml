@@ -77,9 +77,9 @@ virtualmachines:
     image: "rhel-10-1-11-13-25"
     bootloader: efi
     register_satellite: false
-    memory: "4G"
+    memory: "16G"
     cores: 1
-    image_size: "40Gi"
+    image_size: "80Gi"
     tags:
       - key: "AnsibleGroup"
         value: "nodes"
