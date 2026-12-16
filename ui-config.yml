@@ -42,4 +42,4 @@ tabs:
   - name: "Automation Orchestrator terminal"
     url: /wetty_ao/ssh/ansible
   - name: "test1.lab terminal"
-    url: /wetty_test1/ssh/ansible
+    url: /wetty_test1/ssh/root
