@@ -47,7 +47,7 @@ redhat1234
 .Automation Orchestrator UI (`admin`)
 [source,js]
 ----
-redhat1234!Red
+OdnHKvNKsMwANglRdgRunoQY
 ----
 
 .web1.lab and test1.lab (user `ansible`, password `redhat`)

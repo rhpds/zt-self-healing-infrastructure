@@ -73,6 +73,73 @@ virtualmachines:
           adbHvYfb1fT4Ho1ZMViEUXDQEBHWNEeGx5wBEOopyaKZnFyWJ42dSk3Vv9l4jh0l
           U1n7dd9ahyLiuZayPg==
           -----END CERTIFICATE-----
+  - name: "aap"
+    image: "aap-2026-12-10"
+    bootloader: efi
+    register_satellite: false
+    memory: "32G"
+    cores: 8
+    image_size: "80Gi"
+    tags:
+      - key: "AnsibleGroup"
+        value: "nodes"
+    networks:
+      - default
+    userdata: |
+      #cloud-config
+      fqdn: aap.lab
+      hostname: aap
+      prefer_fqdn_over_hostname: true
+      manage_etc_hosts: true
+    services:
+      - name: aap-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: aap-https
+    routes:
+      - name: aap-https
+        host: aap
+        service: aap-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          MIIF1jCCA76gAwIBAgIUYD0ZZY3+7I2VipA+p+aAQVEtRFUwDQYJKoZIhvcNAQEL
+          BQAwgYIxCzAJBgNVBAYTAlVTMRcwFQYDVQQIDA5Ob3J0aCBDYXJvbGluYTEQMA4G
+          A1UEBwwHUmFsZWlnaDEQMA4GA1UECgwHUmVkIEhhdDEQMA4GA1UECwwHQW5zaWJs
+          ZTEkMCIGA1UEAwwbQW5zaWJsZSBBdXRvbWF0aW9uIFBsYXRmb3JtMB4XDTI2MTIx
+          MDE2MjU0OVoXDTM2MTIwNzE2MjU0OVowgYIxCzAJBgNVBAYTAlVTMRcwFQYDVQQI
+          DA5Ob3J0aCBDYXJvbGluYTEQMA4GA1UEBwwHUmFsZWlnaDEQMA4GA1UECgwHUmVk
+          IEhhdDEQMA4GA1UECwwHQW5zaWJsZTEkMCIGA1UEAwwbQW5zaWJsZSBBdXRvbWF0
+          aW9uIFBsYXRmb3JtMIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAz/wA
+          420Qjwelh6+TYB52S/IXQ1pH5SqKpfxRxezQXvZdAUOLZ8Liu8E6FkPulT/TJU6M
+          pvUf1N+qcvvcWTrfQOx/PQko7h61P7NTwCLTthj5gNFvzYaZQwDaYKv2zeHECVhU
+          7VXcbnIDOaEf7U2WQyIsJKCZQ1YjvdUOmFgCkYGaPL2HvEWhxUNDN1zL8NvQp15U
+          /ejNU4ZSuyAs0CykDgkM1967suYPpXNSy1XJwbumLdyAM8KhDJb1OWa5c2Jd1D9M
+          PBrSXuq34RSM3KFHUYaM8E7ruwaArmr1Nhzq3k5g2Rwvn2mwlYwhmfmV9I73q5Vf
+          C28ws5hdgFGU0oojTzbjFW37iS0Zxi1fXwDYQj017JyITtrningmDY6CIg7qNAml
+          AMAsjZ1lT790m7JMGPd3hP//j7nAPhQkZbYgAm8UIm/zXpPMpiGt3qRn1F1SlO5V
+          d9iVHl/Im4nk1OPHYHSXeoj6zvS3Q+5qWFFeN9OZUGnnpd6xruWTTjV/qDQtC+uK
+          ++ELntoLF2OYJMTdkErJPWGJjr/0qMmHkznjCVcgQdY7oYl3qSItnGgTFnz/91oQ
+          GuAWZGP4yhzwoozACF/ymi56+gy4rULME4aLjU5qgHuRPBAgfLUiQa5pIUs4gyvD
+          6lccd0zQOrDAtvxUG6XFB2QxvWXgedPkO2PYTPkCAwEAAaNCMEAwDgYDVR0PAQH/
+          BAQDAgIEMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFMDxEFezf2glFFyjt3NF
+          OGlyCNd9MA0GCSqGSIb3DQEBCwUAA4ICAQBeFvlD7wU+SNZEP7qwA3H24q384tcY
+          6l0Kuod7lC/c5zXlhkzEr06DKE3DIcpvAueilQqRCgrSJ87bthOWI416io9EF7QV
+          A7TjOhaA7qbwCZJxmU4SZ9Zlv7tw+Tn7yk08Z47bIN7J8Hi3vFx0ErDtHPddeMTO
+          oxDiLLkRKrBlSAosMveEWRZsMfmdFfI++FO/iwZN4MJj9EzhlnSDqSI27uT+9UwO
+          KVQqgqbogXB+/1R15HR3lPdpqbhtdapVEtoe97uiLMy+eYbX4SdNxYz2kIgjy2Dd
+          bE98wHlHHFNsBo52FdNpAyiPUBarqgNQVwaFbX2LlDbnjIHK9QWAhq5uG59GzUPd
+          q9o04AuAdoMGv8ucWO6codf5ayRzidCnanOrCJWq4atIg6BHTJe/UxCIQc8F0yhv
+          th6v5Me918fCdXIq7rWVBxWaA+RERVuNUi8NJOS7X0chHiYoJBZGofhbBq2iY0pd
+          3+tWom1+AlhwXhjctnJzVM0k6Ug/xLbRBa/cMApUkSoRhbegDx0M2jEJQVAB5gzQ
+          LQf81ISGz1ClxtuWGRSpIm3ebsJKoWby/uQe/dowdFPs387ujt4vHSQ1RBbWvScs
+          cP/7EO83QRPhZlIPuWiMoHkKtlV2wlshf1C83y3PEZHnG29PG+chcXIaa3A12iOJ
+          s1BI7LpLXENdxQ==
+          -----END CERTIFICATE-----
   - name: "ao"
     image: "ao-2026-12-10"
     bootloader: efi

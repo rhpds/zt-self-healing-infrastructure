@@ -33,10 +33,10 @@ tabs:
     url: https://satellite-${guid}.${domain}/
   - name: "satellite.lab terminal"
     url: /wetty_satellite/ssh/root
-  # - name: "AAP Web UI"
-  #   url: https://aap-${guid}.${domain}/
-  # - name: "AAP terminal"
-  #   url: /wetty_aap/ssh/aap
+  - name: "AAP Web UI"
+    url: https://aap-${guid}.${domain}/
+  - name: "aap.lab terminal"
+    url: /wetty_aap/ssh/root
   - name: "Automation Orchestrator UI"
     url: https://ao-${guid}.${domain}/
   - name: "ao.lab terminal"
