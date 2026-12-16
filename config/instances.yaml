@@ -73,12 +73,12 @@ virtualmachines:
           adbHvYfb1fT4Ho1ZMViEUXDQEBHWNEeGx5wBEOopyaKZnFyWJ42dSk3Vv9l4jh0l
           U1n7dd9ahyLiuZayPg==
           -----END CERTIFICATE-----
-  - name: "test1"
-    image: "rhel-10-1-11-13-25"
+  - name: "ao"
+    image: "ao-2026-12-10"
     bootloader: efi
     register_satellite: false
     memory: "16G"
-    cores: 1
+    cores: 4
     image_size: "80Gi"
     tags:
       - key: "AnsibleGroup"
@@ -87,7 +87,7 @@ virtualmachines:
       - default
     userdata: |
       #cloud-config
-      fqdn: test1.lab
-      hostname: test1
+      fqdn: ao.lab
+      hostname: ao
       prefer_fqdn_over_hostname: true
       manage_etc_hosts: true
