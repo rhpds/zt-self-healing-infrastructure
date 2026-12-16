@@ -1,3 +1,9 @@
+= SNO lab image (RETIRED)
+
+NOTE: this document is the historical record of the retired `sno-*` lab
+images and their closed-loop build. The lab no longer deploys a SNO; see
+`README.adoc` for the current two-VM layout (`aap-2026-12-10`, `ao-2026-12-10`).
+
 = SNO lab image
 
 Built from the live automation-orchestrator SNO (`sno-9kpdb-master-0`,

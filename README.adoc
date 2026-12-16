@@ -6,19 +6,24 @@ platform in the same shape as `zt-satellite-iss`.
 
 == What is in the lab
 
-Four virtual machines on one network:
+Five virtual machines on one network:
 
 * `satellite.lab` - Red Hat Satellite (preseeded with the demo CVE, `+web1.lab+` and `+test1.lab+` registered, remote execution wired to `+ansible+` with sudo)
-* `sno.lab` - Single Node OpenShift running AAP 2.7 (with Event-Driven Ansible), Automation Orchestrator, and the Red Hat AI integration to a remote model server
+* `aap.lab` - Ansible Automation Platform 2.7 containerized on Podman (RHEL 10.1) — gateway, controller, hub, EDA, metrics
+* `ao.lab` - Automation Orchestrator containerized on Podman (RHEL 10.1) — AO 2026.8 control plane
 * `web1.lab` - the production RHEL 10 host
 * `test1.lab` - the pre-provisioned test environment
 
+NOTE: the `aap-2026-12-10` and `ao-2026-12-10` images are clean Platform installs. They currently carry only the ping integration demo; the CVE workflows, EDA event stream and activation, and the Self-Healing Infrastructure Validation workflow are not yet seeded into them. `config/instances.yaml` and `ui-config.yml` are wired, but the lab modules and `setup-automation/` still reference the retired SNO deployment and will be migrated next.
+
 == Image provenance
 
-The SNO image (`sno-self-healing-2026-12-04`) is a point-in-time clone of the
+The lab previously used `sno-self-healing-2026-12-04`, a point-in-time clone of the
 running automation-orchestrator demo cluster (OpenShift 4.22.18, AAP 2.7,
-Automation Orchestrator 2026.8), verified to boot with no network access and
-to serve AAP, Automation Orchestrator, and the console. It carries:
+Automation Orchestrator 2026.8). The SNO VM has been replaced in this lab by
+two small RHEL 10.1 VMs running containerized AAP 2.7 (`aap-2026-12-10`) and
+containerized Automation Orchestrator (`ao-2026-12-10`) on Podman. See
+`docs/image.md` for the retired SNO image lineage and verification log.
 
 * the full demo state: 6 Automation Orchestrator workflows including
   **Self-Healing Infrastructure Validation** (the lab flow) and **CVE Demo Reset**,
@@ -50,5 +55,6 @@ utilities/lab-clean
 == Deploying
 
 Point the ZeroTouch/showroom platform at this git repo. The image library
-must already contain `sno-self-healing-2026-12-04` (exported as
-`gs://rhdp_images/sno-self-healing-2026-12-04.qcow2`).
+must already contain `aap-2026-12-10` (exported as
+`gs://rhdp_images/aap-2026-12-10.qcow2`) and `ao-2026-12-10` (exported as
+`gs://rhdp_images/ao-2026-12-10.qcow2`).

@@ -35,10 +35,12 @@ tabs:
     url: /wetty_satellite/ssh/root
   - name: "AAP Web UI"
     url: https://aap-${guid}.${domain}/
+  - name: "AAP terminal"
+    url: /wetty_aap/ssh/aap
   - name: "Automation Orchestrator UI"
-    url: https://orchestrator-${guid}.${domain}/
-  - name: "OpenShift Console"
-    url: https://console-${guid}.${domain}/
+    url: https://ao-${guid}.${domain}/
+  - name: "Automation Orchestrator terminal"
+    url: /wetty_ao/ssh/ansible
   - name: "web1.lab terminal"
     url: /wetty_web1/ssh/ansible
   - name: "test1.lab terminal"
