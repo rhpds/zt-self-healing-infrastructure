@@ -91,3 +91,52 @@ virtualmachines:
       hostname: ao
       prefer_fqdn_over_hostname: true
       manage_etc_hosts: true
+      runcmd:
+        - [ sh, -c, "sed -i -e '/add_header X-Frame-Options/d' -e '/add_header Content-Security-Policy/d' /home/ansible/ao/config/nginx.conf" ]
+        - [ sh, -c, "sudo -u ansible XDG_RUNTIME_DIR=/run/user/$(id -u ansible) podman exec ui nginx -s reload || true" ]
+    services:
+      - name: ao-https
+        ports:
+          - port: 443
+            protocol: TCP
+            targetPort: 443
+            name: ao-https
+    routes:
+      - name: ao-https
+        host: ao
+        service: ao-https
+        targetPort: 443
+        tls: true
+        tls_termination: reencrypt
+        tls_destinationCACertificate: |
+          -----BEGIN CERTIFICATE-----
+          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
+          vsVZd75sLz+Z
+          -----END CERTIFICATE-----
