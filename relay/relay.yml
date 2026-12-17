@@ -1,0 +1,48 @@
+---
+# Relay the Satellite event into Automation Orchestrator.
+# Invoked by the `AO - Relay Satellite Event` job template from the
+# `Satellite REX Events` EDA activation.
+#
+# Expects AO_CLIENT_ID and AO_CLIENT_SECRET in the environment (injected by
+# the `AO - relay-bot` credential via the `Automation Orchestrator (AO Relay)
+# client credentials` credential type's env injector). These belong to the
+# `relay-bot` AO service account, which is authorized on the `self-healing-cve`
+# webhook trigger. The playbook mints a short-lived access token per run; AO
+# access tokens expire in minutes, so no long-lived token is stored.
+#
+# Endpoints default to the lab VM; override with the AO_URL / AO_WEBHOOK_PATH
+# environment variables if the lab is rebuilt elsewhere.
+- name: Relay Satellite event to Automation Orchestrator
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Mint a short-lived AO access token (client_credentials grant)
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/auth/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: client_credentials
+          client_id: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_ID') }}"
+          client_secret: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_SECRET') }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200]
+      register: ao_token_response
+
+    - name: POST the Satellite event payload to AO's webhook trigger
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/webhooks/{{ lookup('ansible.builtin.env', 'AO_WEBHOOK_PATH') | default('self-healing-cve', true) }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_token_response.json.access_token }}"
+        body_format: json
+        body: "{{ ansible_eda.event.payload | default({}) | to_json }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200, 201, 202]
+      register: ao_response
+
+    - name: Show AO's response
+      ansible.builtin.debug:
+        var: ao_response.content

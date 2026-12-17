@@ -1,0 +1,28 @@
+---
+# EDA rulebook: Satellite REX events for the Self-Healing Infrastructure lab.
+#
+# Fed by the `satellite-rex-events` event stream (basic-auth webhook), which
+# the Satellite webhook `AAP EDA Webhook` posts to on
+#   actions.remote_execution.run_host_job_succeeded
+# (remote execution job succeeded on web1.lab).
+#
+# The `name` of the source is how the activation's `source_mappings` pairs
+# this source with the `satellite-rex-events` event stream; keep it stable.
+# The webhook is dedicated to that single Satellite event type, so any event
+# that arrives here is a REX success. Keep the condition permissive; tighten
+# once the exact Satellite payload shape is observed (see AGENTS.md /
+# docs/lab-build-status.md).
+- name: Satellite REX Events
+  hosts: all
+  sources:
+    - name: satellite_rex_events
+      ansible.eda.webhook:
+        host: 0.0.0.0
+        port: 5000
+  rules:
+    - name: REX job succeeded on a Satellite-managed host
+      condition: event.payload != null
+      action:
+        run_job_template:
+          name: AO - Relay Satellite Event
+          organization: Default

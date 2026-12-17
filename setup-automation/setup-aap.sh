@@ -140,3 +140,138 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 echo 'SUCCESS: stale jobs and project updates deleted'
+
+# --- seed the local git repo for the EDA rulebook + relay playbook ----------
+# Serves rulebooks/satellite-rex-events.yml and relay/relay.yml at
+# git://host.containers.internal:9418/self-healing-lab via the git daemon on
+# this host (same pattern as the seeded ao-integration-demo repo). The
+# heredocs below are byte-identical to rulebooks/ and relay/ in the git repo;
+# the repo is the source of truth for review, this is the offline provision
+# path. Keep both in sync. Safe to re-run.
+AAP_PROJECTS=${AAP_PROJECTS:-/home/aap/aap-projects}
+LAB_REPO="$AAP_PROJECTS/self-healing-lab"
+mkdir -p "$LAB_REPO/rulebooks" "$LAB_REPO/relay"
+
+cat > "$LAB_REPO/rulebooks/satellite-rex-events.yml" <<'RULEBOOK_EOF'
+---
+# EDA rulebook: Satellite REX events for the Self-Healing Infrastructure lab.
+#
+# Fed by the `satellite-rex-events` event stream (basic-auth webhook), which
+# the Satellite webhook `AAP EDA Webhook` posts to on
+#   actions.remote_execution.run_host_job_succeeded
+# (remote execution job succeeded on web1.lab).
+#
+# The `name` of the source is how the activation's `source_mappings` pairs
+# this source with the `satellite-rex-events` event stream; keep it stable.
+# The webhook is dedicated to that single Satellite event type, so any event
+# that arrives here is a REX success. Keep the condition permissive; tighten
+# once the exact Satellite payload shape is observed (see AGENTS.md /
+# docs/lab-build-status.md).
+- name: Satellite REX Events
+  hosts: all
+  sources:
+    - name: satellite_rex_events
+      ansible.eda.webhook:
+        host: 0.0.0.0
+        port: 5000
+  rules:
+    - name: REX job succeeded on a Satellite-managed host
+      condition: event.payload != null
+      action:
+        run_job_template:
+          name: AO - Relay Satellite Event
+          organization: Default
+RULEBOOK_EOF
+
+cat > "$LAB_REPO/relay/relay.yml" <<'RELAY_EOF'
+---
+# Relay the Satellite event into Automation Orchestrator.
+# Invoked by the `AO - Relay Satellite Event` job template from the
+# `Satellite REX Events` EDA activation.
+#
+# Expects AO_CLIENT_ID and AO_CLIENT_SECRET in the environment (injected by
+# the `AO - relay-bot` credential via the `Automation Orchestrator (AO Relay)
+# client credentials` credential type's env injector). These belong to the
+# `relay-bot` AO service account, which is authorized on the `self-healing-cve`
+# webhook trigger. The playbook mints a short-lived access token per run; AO
+# access tokens expire in minutes, so no long-lived token is stored.
+#
+# Endpoints default to the lab VM; override with the AO_URL / AO_WEBHOOK_PATH
+# environment variables if the lab is rebuilt elsewhere.
+- name: Relay Satellite event to Automation Orchestrator
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Mint a short-lived AO access token (client_credentials grant)
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/auth/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: client_credentials
+          client_id: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_ID') }}"
+          client_secret: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_SECRET') }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200]
+      register: ao_token_response
+
+    - name: POST the Satellite event payload to AO's webhook trigger
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/webhooks/{{ lookup('ansible.builtin.env', 'AO_WEBHOOK_PATH') | default('self-healing-cve', true) }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_token_response.json.access_token }}"
+        body_format: json
+        body: "{{ ansible_eda.event.payload | default({}) | to_json }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200, 201, 202]
+      register: ao_response
+
+    - name: Show AO's response
+      ansible.builtin.debug:
+        var: ao_response.content
+RELAY_EOF
+
+chown -R aap:aap "$LAB_REPO"
+if ! sudo -u aap git -C "$LAB_REPO" rev-parse --git-dir >/dev/null 2>&1; then
+  sudo -u aap git -C "$LAB_REPO" init -q
+fi
+sudo -u aap git -C "$LAB_REPO" add -A
+sudo -u aap git -C "$LAB_REPO" -c user.name='aap' -c user.email='aap@aap.lab' commit -qm 'self-healing-lab: rulebook + relay playbook' || true
+echo 'SUCCESS: local git repo seeded at '"$LAB_REPO"
+
+# --- point EDA at the AAP controller -----------------------------------------
+# The EDA containers ship with CONTROLLER_URL unset (the placeholder
+# `default_controller_url`), which makes every activation whose rulebook uses
+# controller actions (e.g. run_job_template) fail at startup with
+#   ansible_rulebook.cli - ERROR - Terminating: Invalid controller url.
+# Set CONTROLLER_URL to the local gateway's controller API path, keep the
+# YAML document-end marker last, and restart the EDA stack so it is picked up.
+# Idempotent.
+EDA_SETTINGS=${EDA_SETTINGS:-/home/aap/aap/eda/etc/settings.yaml}
+if [ -f "$EDA_SETTINGS" ] && ! grep -q "^CONTROLLER_URL:" "$EDA_SETTINGS"; then
+  cp -a "$EDA_SETTINGS" "$EDA_SETTINGS.bak-$(date +%s)"
+  python3 - "$EDA_SETTINGS" <<'PYEOF'
+import sys
+p = sys.argv[1]
+lines = open(p).read().splitlines(keepends=True)
+out, inserted = [], False
+for l in lines:
+    if l.strip() == '...' and not inserted:
+        out.append("CONTROLLER_URL: 'https://aap.lab/api/controller/'\n")
+        inserted = True
+    out.append(l)
+if not inserted:
+    out.append("CONTROLLER_URL: 'https://aap.lab/api/controller/'\n")
+open(p, 'w').write(''.join(out))
+print('CONTROLLER_URL added to', p)
+PYEOF
+fi
+EDAUID=$(id -u aap)
+sudo -u aap XDG_RUNTIME_DIR=/run/user/${EDAUID} systemctl --user restart \
+  automation-eda-daphne.service automation-eda-api.service automation-eda-web.service \
+  automation-eda-worker-1.service automation-eda-worker-2.service \
+  automation-eda-activation-worker-1.service automation-eda-activation-worker-2.service \
+  && echo 'SUCCESS: EDA stack restarted to pick up CONTROLLER_URL' || echo 'WARNING: EDA stack restart failed; restart it manually to pick up CONTROLLER_URL'
