@@ -180,6 +180,18 @@ Read order for a new agent:
     from `registry.redhat.io` (needs Customer Portal credentials) or be
     built from `registry.access.redhat.com/ubi9` + PyPI. See
     `docs/lab-build-status.md` for the full state and resume checklist.
+15. **EDA Decision Environment obtained (pull, not build).** On 2026-12-17
+    `registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest`
+    was pulled (714 MB) into `aap`'s rootless podman storage on `aap.lab`
+    with a Red Hat registry service account, and registered in EDA as
+    decision environment id 1 (org `Default` id 1, pull policy `always`).
+    Auth for `aap` podman lives in its user auth store; no credential is
+    in the repo. The DE registration is live state only — the
+    `aap-2026-12-10` image predates it, so an AAP image rebuild must
+    re-pull and re-register (or bake the DE into the rebuilt image).
+    EDA API quirk: creating a decision environment requires
+    `organization_id` in the POST body; `organization` is rejected. See
+    `docs/lab-build-status.md`.
 
 ## Provision-time machinery (as of this writing)
 
@@ -275,13 +287,12 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
    `WF_ID`/`RESET_WF` or hard-code them once seeded; verify the solve
    buttons; remove the "not seeded" notices in modules 05 and 08), and
    confirm the modules and tabs match the two-VM layout end to end.
-3. **Obtain an EDA Decision Environment** (see `docs/lab-build-status.md`;
-   `registry.redhat.io` needs Customer Portal credentials, or build from
-   `registry.access.redhat.com/ubi9` + PyPI), then wire module 2:
-   EDA rulebook/activation `Satellite REX Events`, AO service account for
-   the relay, `AO - Relay Satellite Event` job template, Satellite webhook
-   → EDA, AO skeleton `Self-Healing Infrastructure Validation`
-   (`self-healing-cve` trigger), end-to-end REX smoke test.
+3. **Wire module 2 (EDA side).** The EDA Decision Environment is done
+   (entry 15): `de-supported-rhel9` pulled and registered 2026-12-17.
+   Then: EDA rulebook/activation `Satellite REX Events`, AO service
+   account for the relay, `AO - Relay Satellite Event` job template,
+   Satellite webhook → EDA, AO skeleton `Self-Healing Infrastructure
+   Validation` (`self-healing-cve` trigger), end-to-end REX smoke test.
 4. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
    vs. AAP personal access tokens with documented expiry handling.
 5. **Rotate the GitHub token** used for this session's pushes (it leaked in

@@ -56,6 +56,19 @@ decision record.
   2026-12-17). The `ao-aap-integration-demo` workflow works (ping.yml,
   job template 10).
 
+=== EDA decision environment (2026-12-17)
+
+* `de-supported-rhel9` registered in EDA as decision environment id 1
+  (`registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest`,
+  org `Default` id 1, pull policy `always`).
+* Image pulled into `aap`'s rootless podman storage on `aap.lab`
+  (714 MB) using a Red Hat registry service account; `aap.lab` podman is
+  logged in to `registry.redhat.io` as user `aap`. The build-time pull
+  secret on this machine (`~/repos/automation-orchestrator/pull-secret.txt`)
+  also authenticates and can pull the image if ever needed.
+* EDA note: decision-environment creation requires `organization_id` in the
+  POST body; `organization` is rejected.
+
 === AAP housekeeping
 
 * All stale jobs (7) and project updates (23) deleted from AAP (live
@@ -79,15 +92,6 @@ decision record.
 
 == BLOCKED / not done
 
-* **EDA Decision Environment is missing.** AAP 2.7 EDA has 0 decision
-  environments registered, 0 projects, 0 rulebooks, 0 activations, 0 EDA
-  credentials, 0 event streams. `registry.redhat.io` requires Red Hat
-  Customer Portal credentials (not available in this environment);
-  `de-supported-rhel9` / `de-minimal-rhel9` are NOT in local podman
-  storage. PyPI and `registry.access.redhat.com` are reachable.
-  Options discussed: build the DE from `registry.access.redhat.com/ubi9` +
-  PyPI (`ansible-rulebook`, `ansible.eda`, webhook event source), or load
-  the Red Hat DE image once registry credentials exist.
 * Satellite webhook → EDA: **not created** (webhook list is empty).
   Event to use: `actions.remote_execution.run_host_job_succeeded` (REX job
   succeeded; module 02/03/04 semantics).
@@ -102,10 +106,10 @@ decision record.
 
 == Remaining work for module 2 ("The environment")
 
-. Obtain/build an EDA decision environment and register it in EDA
-  (image → `aap.lab` podman storage under user `aap`; then EDA API
-  "Create decision environment", name it e.g. `de-supported-rhel9`, image
-  `localhost/...` or registry reference).
+. ~~Obtain/build an EDA decision environment~~ — **done 2026-12-17**:
+  `de-supported-rhel9` pulled into `aap`'s podman storage and registered
+  in EDA (id 1). NOTE: this is live state only — the `aap-2026-12-10`
+  image predates it, so any AAP image rebuild must re-pull and re-register.
 . Push (or set up) an EDA rulebook `Satellite REX Events` that matches
   Satellite REX-succeeded events and calls the AAP job template
   `AO - Relay Satellite Event`; create the EDA project pointing at this
@@ -127,7 +131,8 @@ decision record.
 * Satellite: web1/test1 registered, errata (incl. 88455/90449) applicable,
   Lightspeed reporting — **done**.
 * AAP: activation `Satellite REX Events` present and enabled on Automation
-  Decisions → Activations; relay job template visible — **blocked on DE**.
+  Decisions → Activations; relay job template visible — **DE done
+  2026-12-17 (`de-supported-rhel9`, id 1); activation pending**.
 * AO: `Self-Healing Infrastructure Validation` visible on Workflows page —
   **not started**.
 * Solve button `04-the-webhook-fires` works: webhook → EDA → relay → run.
@@ -140,7 +145,10 @@ When continuing in a rebuilt AAP image, verify/do in order:
    demo patch, jobs/project updates deleted).
 2. AO→AAP integration is wired and `available`
    (`setup-ao.sh` does this; it needs the AAP static credential).
-3. EDA DE present (see BLOCKED section) — decide pull vs build.
+3. EDA DE registered — **done 2026-12-17** (`de-supported-rhel9`, EDA id 1;
+   `aap` podman logged in to `registry.redhat.io`). Live state only:
+   after an AAP image rebuild, re-pull the image and re-register the DE
+   (same steps), or bake the DE into the rebuilt image.
 4. EDA project/rulebook/activation, AO service account, relay job
    template, Satellite webhook, AO skeleton workflow — in any order, but
    webhook target needs the EDA event-stream URL (step 4 before 6).
@@ -153,6 +161,10 @@ When continuing in a rebuilt AAP image, verify/do in order:
 * Module 01 lab credentials (Satellite / AAP / AO admin) — in
   `content/modules/ROOT/pages/01-introduction.adoc` and `AGENTS.md`;
   used by the setup scripts.
+* registry.redhat.io credentials — Red Hat registry service account
+  (2026-12-17); `aap` on `aap.lab` is logged in to the registry; the
+  build-time pull secret lives outside the repo on the build machine.
+  Never in git.
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
 
