@@ -1,0 +1,220 @@
+# AGENTS.md — context for agents working in this repository
+
+Read this file before making changes. It captures the state of the lab, the
+decisions that led here, and the exceptions that will surprise you if you
+discover them yourself. It is a decision record, not a verbatim transcript.
+Last updated: 2026-12-17. Branch: `testing-ao-aap`.
+
+## What this repository is
+
+Antora-based lab content for the "Self-Healing Infrastructure" ZeroTouch /
+showroom lab. The lab demos a closed loop: Satellite REX job on `web1.lab`
+→ Satellite webhook → Event-Driven Ansible → Automation Orchestrator (AO)
+workflow → two human approval gates (AI advises, deterministic guard checks,
+human decides) → production gets patched and re-verified.
+
+Read order for a new agent:
+
+1. `README.adoc` — current layout and image provenance.
+2. `docs/image.md` — history of the SNO (single-node OpenShift) image that
+   was **retired**; explains why so much stale SNO material exists in this
+   repo.
+3. `content/modules/ROOT/pages/01-introduction.adoc` — credentials and lab
+   flow; modules 02–08 walk the attendee through the CVE remediation.
+4. `config/instances.yaml` + `ui-config.yml` — VM definitions, routes, tabs.
+5. `setup-automation/` — provision-time scripts run as root on each VM
+   (via `main.yml` + the ZeroTouch ansible-runner bastion API).
+6. `runtime-automation/` — per-module solve scripts run via the showroom
+   "solve" button API. NOTE: still points at the retired SNO (see exceptions).
+
+## Current architecture (post-SNO)
+
+- `satellite.lab` — Satellite, preseeded with demo CVEs (`ca-certificates`
+  Critical, `libbrotli` Important), `web1.lab` and `test1.lab` registered.
+- `aap.lab` — AAP 2.7 containerized on RHEL 10.1 VM (`aap-2026-12-10`),
+  gateway on 443 (envoy), UI at `/ui/`. Controller API reachable at
+  `/api/controller/v2/ping/` (and `/api/gateway/v1/ping/` for gateway).
+- `ao.lab` — Automation Orchestrator 2026.8 containerized on RHEL 10.1 VM
+  (`ao-2026-12-10`), UI/API on 443, Podman stack managed by user `ansible`
+  (uid 1009) via quadlets in `/home/ansible/.config/containers/systemd/`;
+  systemd user units `ao-pod.service`, `ao-{backend,worker,background-worker}.service`.
+- `web1.lab` — production host; `test1.lab` — pre-provisioned clone.
+- AAP and AO are **clean platform installs**. The CVE workflows are NOT
+  seeded (see exceptions).
+
+## Credentials policy (deliberate — do not "fix")
+
+- Lab image credentials are **public by design** and live in
+  `01-introduction.adoc` (Satellite `bc31c9a6-9ff0-11ec-9587-00155d1b0702`,
+  AAP `NR0vllLwgbH0wFC3qH7ymuKj`, AO `OdnHKvNKsMwANglRdgRunoQY`).
+  Keep them; do not invent new users or rotate passwords.
+- They authenticate against the lab VMs only. Never reuse them anywhere
+  else (docs/image.md forbids using them against the live demo).
+- The AO→AAP integration deliberately uses AAP basic auth (username `admin`
+  + the password above), not a personal access token. AO's "Ansible
+  Automation Platform" credential type accepts either.
+- A GitHub token was used to push `testing-ao-aap` (transient
+  credential helper, nothing persisted to git config). **The token is
+  redacted from all committed content. The user should rotate it — it was
+  pasted in plaintext.**
+- AO session JWTs printed by curl commands during debugging were discarded;
+  any appearance in future logs should be treated as compromised.
+
+## Decision log (why things are the way they are)
+
+1. **SNO retired.** The lab previously used a point-in-time clone of the
+   live automation-orchestrator demo (`sno-self-healing-2026-12-04`, cloned
+   in GCP project `tmm-instruqt-11-26-2021`). It carried the full demo
+   state, but it was heavy and the data couldn't be split out of the image.
+   Replacement: two small RHEL 10.1 VMs running containerized AAP/AO on
+   Podman, with satellite + web1/test1 added later.
+2. **Clean images carry only the ping integration demo.** `aap-2026-12-10`
+   and `ao-2026-12-10` do not contain the CVE workflows, the EDA activation,
+   or the "Self-Healing Infrastructure Validation" / "CVE Demo Reset"
+   workflows. `config/instances.yaml` and `ui-config.yml` are wired; the lab
+   content and runtime-automation were not yet migrated.
+3. **Static credentials everywhere.** User directive: credentials are the
+   static ones documented in module 01. The AO AAP integration credential
+   uses basic auth; no per-provision token minting.
+4. **Fix in place, keep IDs.** The pre-seeded `ao-aap-integration-demo`
+   workflow references integration `12e09fe8-abf3-4b59-8625-721d8be01c84` and
+   credential `49b031dc-74ba-4940-88e1-3cf09cee94e0`. The fix updated both
+   records in place (renamed to `AAP - aap.lab` / `AAP - aap.lab-admin`)
+   rather than creating replacements, so the seeded demo needed no changes.
+5. **AO's SSRF guard blocks private `base_url`.** `https://aap.lab` resolves
+   to RFC1918 `10.129.23.89`; AO rejected it: "base_url must not resolve to
+   a private, reserved, or cloud metadata address." The supported escape
+   hatch is `APP_INTEGRATION_URL_ALLOWED_HOSTS=["aap.lab"]` (exact-hostname,
+   lowercased; cloud metadata endpoints are always blocked). Set on
+   `ao-backend`, `ao-worker`, `ao-background-worker` (read at write time and
+   at runtime resolution). Requires container recreate — quadlet Podman
+   units build `--env` from the unit files, so `podman restart` is NOT
+   enough; `systemctl --user restart ao-*.service` is.
+   - Quadlet pitfall: the value must be wrapped so the container receives
+     literal JSON: `APP_INTEGRATION_URL_ALLOWED_HOSTS="[\"aap.lab\"]"` in the
+     `.container` file. An unescaped value reaches the app as `[aap.lab]`
+     and the API crash-loops (incident 2026-12-17 ~14:10 UTC; reverted and
+     corrected). Backups of the untouched files are next to the quadlets:
+     `/home/ansible/.config/containers/systemd/ao-{backend,worker,background-worker}.container.bak-20261217`.
+6. **Boot order is not controllable.** AAP and AO race at provision time and
+   either can lose. Everything waits (up to ~30 min) for both sides;
+   `setup-ao.sh` polls `https://ao.lab` (ingress answers) and
+   `https://aap.lab/api/gateway/v1/ping/` until `"status":"good"`;
+   `setup-aap.sh` waits for the AAP gateway alone. Never assume one is up
+   because the other is.
+7. **Scripts must be idempotent and boot-tolerant.** Both setup scripts
+   re-run cleanly (verified): AO fix leaves the allowlist alone if it's
+   active and just re-asserts credential/integration/validation; AAP fix
+   leaves the host variable alone if already `ansible_connection: local`.
+   The ansible-runner invocation uses `ignore_errors: true`, so failures
+   surface only as non-zero exits in `/tmp/setup-scripts/setup-<host>.log`.
+8. **Seeded demo host pointed nowhere.** `host.containers.internal` only
+   resolved in the old OpenShift environment; on the RHEL VM the seeded
+   `ping.yml` fails with SSH "Network is unreachable" (jobs 22, 31; jobs
+   24/28/30 succeeded when the image was built elsewhere). `setup-aap.sh`
+   patches that host (id 3, inventory 2 / job template 10) to
+   `ansible_connection: local`; job 32 passed. This is an integration-proof
+   smoke test — it never needed SSH.
+9. **New-provision fixes belong to `setup-automation`, not to the live
+   VMs.** Fresh provisions come from the baked images, so both fixes were
+   encoded in the setup path on branch `testing-ao-aap` (commits `af1d107`,
+   `51b5fb2`). The live VMs currently carry the same state, hand-applied —
+   that is not what matters; the scripts are what provisions must rely on.
+10. **Branch `testing-ao-aap` for the test provision.** Created from `main`
+    on 2026-12-17 to run a fresh provisioning against this branch before
+    merging. Commits must build on it or target it until it is reviewed.
+    Repo-local git identity matches existing history (Matthew Yee
+    <yee.matthew@gmail.com>).
+
+## Provision-time machinery (as of this writing)
+
+`setup-automation/main.yml` adds `satellite`, `ao`, `aap` to the inventory;
+per-host `setup-<host>.sh` runs as root on the target VM via the bastion
+ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD` env; SSH; `become:
+true`; output to `/tmp/setup-scripts/setup-<host>.log`).
+
+- `setup-satellite.sh` — SNO-era leftovers (hosts-file pins for SNO routes);
+  effectively a no-op now; needs migration, not deletion.
+- `setup-web1.sh` / `setup-test1.sh` — clients; written but **not wired**
+  into `main.yml` (web1/test1 intentionally not in the loop during the
+  provisioning-failure debugging; re-adding them is pending migration).
+- `setup-ao.sh` — waits for AO + AAP; allowlists `aap.lab` in the quadlets;
+  recreates the API/worker containers only if the running pod lacks the env;
+  logs into AO (`https://ao.lab/api/v1/auth/login`, static module-1 AO
+  credential); finds the single `ansible_automation_platform` integration
+  by type; PATCHes the managed credential to basic auth
+  (`username=admin`, static module-1 AAP password) and the integration to
+  `https://aap.lab` (IDs unchanged); POSTs `.../integrations/{id}/validate`;
+  polls until `validation_status == "available"`; exits non-zero otherwise.
+- `setup-aap.sh` — waits for AAP; finds host(s) named
+  `host.containers.internal`; PATCHes `variables` to
+  `ansible_connection: local`; verifies; exits non-zero otherwise.
+
+Runner notes: `main.yml` invokes scripts with `sh -x` (POSIX-ish; keep
+scripts free of strict bashisms); scripts run with `become: true` as root;
+the `ansible` user owns the Podman stack and its user manager needs
+`XDG_RUNTIME_DIR=/run/user/<uid>`; `runuser -u ansible` dies if the cwd is
+unreadable by `ansible` — scripts `cd /` first.
+
+## Exceptions / do-not-touch list
+
+- Never paste credentials, tokens, JWTs, or private keys into committed
+  content. Lab image credentials are the exception by design (point 3 above).
+- `content/modules/ROOT/pages/01-introduction.adoc` credentials are indexed
+  by the lab instructions; changing them breaks every screenshot.
+- `runtime-automation/*/solve-satellite.sh` and `runtime-automation/main.yml`
+  reference the **retired SNO** (`orchestrator-orchestrator.apps.sno.tmm.lab`,
+  the SNO-era AO password recorded in `docs/image.md`, reset workflow id
+  `e87aed08-...`, AAP token auth). They are stale, not sacred. Do not "fix"
+  them piecemeal without understanding the migration plan in the README.
+- `setup-automation/setup-satellite.sh` pins hosts entries for
+  `*.apps.sno.tmm.lab` — SNO-era; leave until migrated.
+- `content/modules/ROOT/pages/02-*…08-*.adoc` describe the SNO-era flow
+  (`sno.lab`, "Automation Orchestrator runs on the SNO"; the SNO-era AO
+  password via README lineage). The modules are the product; rewrite them
+  only as part of the migration, not ad hoc.
+- `hosts: all:!localhost` in `main.yml` — adding a host to the loop wires it
+  into provisioning; the `setup-<host>.sh` filename must match exactly.
+- AAP job template 10 (`ao-integration-demo`) and inventory 2 are seeded
+  demo content; they exist to prove AO→AAP connectivity, nothing more.
+- `ansible_connection: local` on that host is intentional, not a hack to
+  hide a real failure — the CVE workflows don't use this inventory.
+
+## Verification commands (known good, run on ao.lab)
+
+```bash
+# AO → AAP integration health (static module-1 AO credential)
+OTOK=$(curl -sk -X POST https://ao.lab/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"OdnHKvNKsMwANglRdgRunoQY"}' | python3 -c 'import json,sys;print(json.load(sys.stdin)["access_token"])')
+curl -sk -H "Authorization: Bearer $OTOK" https://ao.lab/api/v1/integrations
+curl -sk -H "Authorization: Bearer $OTOK" https://ao.lab/api/v1/integrations/12e09fe8-abf3-4b59-8625-721d8be01c84/validate -X POST -d '{}' -H 'Content-Type: application/json'
+
+# AAP job templates and jobs (static module-1 AAP credential)
+curl -sk -u admin:NR0vllLwgbH0wFC3qH7ymuKj https://aap.lab/api/controller/v2/ping/
+curl -sk -u admin:NR0vllLwgbH0wFC3qH7ymuKj https://aap.lab/api/controller/v2/job_templates/10/
+
+# AO demo workflow (manual trigger)
+curl -sk -H "Authorization: Bearer $OTOK" -H 'Content-Type: application/json' \
+  -d '{"workflow_id":"469ad043-a321-4ed6-8379-bf550621c19c","trigger_node_id":"trigger_manual","input":{}}' \
+  https://ao.lab/api/v1/executions
+```
+
+Observed good state on 2026-12-17: integration `AAP - aap.lab`
+`validation_status: available`; AO execution `bafcfbc8-...` → AAP job 32
+`successful`.
+
+## Open items (in rough priority order)
+
+1. **Seed the CVE demo content** in `aap-2026-12-10` / `ao-2026-12-10`
+   (workflows: Self-Healing Infrastructure Validation, CVE Demo Reset;
+   AAP: EDA event stream + activation, relay job template, credentials,
+   execution environments; AO: `self-healing-cve` webhook trigger).
+2. **Migrate lab content + runtime-automation off the SNO** (module 01–08
+   and solve scripts: new hostnames, new credentials, new endpoints).
+3. **Re-add `web1` and `test1` to the setup loop** (scripts already exist).
+4. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
+   vs. AAP personal access tokens with documented expiry handling.
+5. **Rotate the GitHub token** used for this session's pushes (it leaked in
+   plaintext); scrub any lingering references if tooling rewrites are ever
+   undertaken.
