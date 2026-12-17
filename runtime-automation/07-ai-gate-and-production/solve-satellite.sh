@@ -1,11 +1,14 @@
 #!/bin/bash
+# Approves the production gate of the CVE workflow.
 set -x
-OTOK=$(curl -sk -X POST https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/auth/login \
+AO_URL=${AO_URL:-https://ao.lab}
+AO_PASSWORD=${AO_PASSWORD:-OdnHKvNKsMwANglRdgRunoQY}   # documented in lab module 01
+OTOK=$(curl -sk -X POST "$AO_URL/api/v1/auth/login" \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"redhat1234!Red"}' \
+  -d "{\"username\":\"admin\",\"password\":\"$AO_PASSWORD\"}" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
 PENDING=$(curl -sk -H "Authorization: Bearer $OTOK" \
-  "https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/approvals?limit=10" \
+  "$AO_URL/api/v1/approvals?limit=10" \
   | python3 -c 'import json,sys
 for a in json.load(sys.stdin).get("resources",[]):
     if a.get("status") == "pending" and a.get("approval_node_id") == "approve_production":
@@ -17,4 +20,4 @@ fi
 echo "approving $PENDING"
 curl -sk -X PATCH -H "Authorization: Bearer $OTOK" -H 'Content-Type: application/json' \
   -d '{"status":"approved","notes":"approved from lab console"}' \
-  "https://orchestrator-orchestrator.apps.sno.tmm.lab/api/v1/approvals/$PENDING"
+  "$AO_URL/api/v1/approvals/$PENDING"
