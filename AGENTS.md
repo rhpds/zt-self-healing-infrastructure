@@ -125,6 +125,32 @@ Read order for a new agent:
     merging. Commits must build on it or target it until it is reviewed.
     Repo-local git identity matches existing history (Matthew Yee
     <yee.matthew@gmail.com>).
+11. **Old jobs and project updates are deleted at provision time.** The
+    baked images carry stale seeded job history (on 2026-12-17 the live
+    AAP had 7 jobs — 3 failed, 4 successful — and 23 project updates —
+    5 failed, 18 successful — all in terminal states). The demo only needs
+    job template 10 / inventory 2 / the AO→AAP integration; history is
+    noise for attendees. `setup-aap.sh` therefore removes, after the
+    gateway wait and host patch: all entries from
+    `/api/controller/v2/jobs/` and `/api/controller/v2/project_updates/`
+    (repeatedly fetch and DELETE until no deletable records remain).
+    Non-terminal records (pending/running/waiting) are skipped, not
+    deleted; per-item delete failures are logged and counted;
+    unreachable/auth failure of the API exits non-zero so it surfaces in
+    the runner log. Workflow jobs / ad-hoc commands / inventory updates
+    are intentionally out of scope. AO workflow executions are NOT
+    deletable at all: the AO API exposes no delete for executions
+    (`GET`/`POST` only; the UI has no delete either) — 90 executions
+    existed on 2026-12-17, mostly the recurring scheduled "Integration
+    Health Check" / "Integration Resource Discovery" runs (every 5 min,
+    and they keep reappearing regardless). Direct Postgres removal from
+    the `executions` table (cascades to `activity_execution`) was
+    considered and explicitly declined; `setup-ao.sh` is left unchanged.
+12. **All changes land on `testing-ao-aap`.** Any fix for the test
+    provision is committed to this branch until it is reviewed and merged;
+    do not push fixes to `main` or to other branches. No git credentials
+    are persisted in this environment — pushes require a transient token
+    supplied per session (see open items).
 
 ## Provision-time machinery (as of this writing)
 
@@ -148,7 +174,9 @@ true`; output to `/tmp/setup-scripts/setup-<host>.log`).
   polls until `validation_status == "available"`; exits non-zero otherwise.
 - `setup-aap.sh` — waits for AAP; finds host(s) named
   `host.containers.internal`; PATCHes `variables` to
-  `ansible_connection: local`; verifies; exits non-zero otherwise.
+  `ansible_connection: local`; verifies; then deletes all jobs and project
+  updates (the stale seeded history) via the controller API — see decision
+  11; exits non-zero on API failure or if any delete fails.
 
 Runner notes: `main.yml` invokes scripts with `sh -x` (POSIX-ish; keep
 scripts free of strict bashisms); scripts run with `become: true` as root;
