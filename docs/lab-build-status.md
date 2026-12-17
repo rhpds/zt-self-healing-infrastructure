@@ -14,6 +14,7 @@ decision record.
   (RHEL 10 BaseOS/AppStream at el10_2 stream, Satellite Maintenance,
   satellite-client). Lightspeed vulnerability service is enabled.
 * `aap.lab` — AAP 2.7 containerized, RHEL 10.1. Gateway/controller/hub/EDA.
+  Image: `aap-2026-12-17` (2026-12-10 image superseded, still in the library).
 * `ao.lab` — Automation Orchestrator 2026.8 containerized.
 * `web1.lab` / `test1.lab` — RHEL 10.1 clients.
 
@@ -60,14 +61,35 @@ decision record.
 
 * `de-supported-rhel9` registered in EDA as decision environment id 1
   (`registry.redhat.io/ansible-automation-platform-27/de-supported-rhel9:latest`,
-  org `Default` id 1, pull policy `always`).
+  org `Default` id 1, pull policy **`missing`**).
 * Image pulled into `aap`'s rootless podman storage on `aap.lab`
-  (714 MB) using a Red Hat registry service account; `aap.lab` podman is
-  logged in to `registry.redhat.io` as user `aap`. The build-time pull
-  secret on this machine (`~/repos/automation-orchestrator/pull-secret.txt`)
-  also authenticates and can pull the image if ever needed.
+  (714 MB) using a Red Hat registry service account.
 * EDA note: decision-environment creation requires `organization_id` in the
   POST body; `organization` is rejected.
+
+=== `aap-2026-12-17` image (2026-12-17, exported to the library)
+
+* Built as a snapshot of the AAP VM with the DE baked in; cold-boot
+  validation VM passed all checks (AAP healthy, receptor Up — it bind-mounts
+  `/home/aap/.config/containers/auth.json`, so an empty `{}` must exist
+  there; EDA DE id 1 present with `pull_policy: missing`; zero credential
+  material; RHSM unregistered; UI 200; from a different IP).
+* Scrubbed before imaging: `/home/aap/aap-install/` (subscription
+  `manifest.zip` + `inventory-growth` with the registry service account in
+  plaintext), registry `auth.json` except the empty `{}` stub, journals and
+  rotated logs, wtmp/btmp/lastlog, machine ID; `subscription-manager
+  unregister && clean` (Insights was already off; AAP analytics gathering
+  disabled).
+* **`aap.lab` is intended to have no internet access, ever.** The image
+  needs none. (`aap-2026-12-10` likely shipped the registry credential and
+  manifest baked in — the account should be rotated.)
+* Images in `gs://rhdp_images/` are never overwritten; every export goes to
+  a new object name.
+* Exported 2026-12-17T21:27Z to `gs://rhdp_images/aap-2026-12-17.qcow2`
+  (19.4 GiB) via the native Daisy workflow
+  (`gcloud compute images export`, ~11 min). Daisy worked despite legacy
+  notes about it hanging in this project; native exporter is the required
+  path going forward (never the manual helper-VM fallback).
 
 === AAP housekeeping
 
@@ -89,6 +111,8 @@ decision record.
   module 05/08 solve scripts repointed at `https://ao.lab` with the static
   module-1 AO credential; `WF_ID`/`RESET_WF` unset by default (not seeded
   yet).
+* `config/instances.yaml` now points the `aap` VM at `aap-2026-12-17`
+  (2026-12-17).
 
 == BLOCKED / not done
 
@@ -145,10 +169,9 @@ When continuing in a rebuilt AAP image, verify/do in order:
    demo patch, jobs/project updates deleted).
 2. AO→AAP integration is wired and `available`
    (`setup-ao.sh` does this; it needs the AAP static credential).
-3. EDA DE registered — **done 2026-12-17** (`de-supported-rhel9`, EDA id 1;
-   `aap` podman logged in to `registry.redhat.io`). Live state only:
-   after an AAP image rebuild, re-pull the image and re-register the DE
-   (same steps), or bake the DE into the rebuilt image.
+3. EDA DE registered **and baked into `aap-2026-12-17`** (2026-12-17); no
+   re-pull or re-register needed on rebuilds from that image onward.
+   (Older images: re-pull + re-register manually.)
 4. EDA project/rulebook/activation, AO service account, relay job
    template, Satellite webhook, AO skeleton workflow — in any order, but
    webhook target needs the EDA event-stream URL (step 4 before 6).
@@ -162,9 +185,10 @@ When continuing in a rebuilt AAP image, verify/do in order:
   `content/modules/ROOT/pages/01-introduction.adoc` and `AGENTS.md`;
   used by the setup scripts.
 * registry.redhat.io credentials — Red Hat registry service account
-  (2026-12-17); `aap` on `aap.lab` is logged in to the registry; the
-  build-time pull secret lives outside the repo on the build machine.
-  Never in git.
+  (2026-12-17); used only at build time; present in plaintext in the
+  original `aap-2026-12-10` image → rotate the account. No credential in
+  `aap-2026-12-17`; `aap` podman on the VM holds only an empty `{}`
+  `auth.json` (required by the receptor bind mount). Never in git.
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
 
@@ -172,6 +196,10 @@ When continuing in a rebuilt AAP image, verify/do in order:
 
 * `utilities/lab-build`: SELinux EACCES without `:Z` on the bind mount,
   and it extracts `nookbag.zip` with `tar` instead of `unzip`.
+* `aap.lab` SSH host keys change on every boot (the imaging scrub truncated
+  the machine ID; cloud-init regenerates it per boot). If ssh fails with
+  host-key mismatch, remove the stale `compute.<id>` line from
+  `google_compute_known_hosts` in `~/.ssh/` and retry.
 * Registration scripts rely on root ssh satellite ↔ clients (present in
   these images; it is also how REX was verified).
 * `Global Status: Error` on the two clients is intentional (vulnerable

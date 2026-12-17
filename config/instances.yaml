@@ -74,7 +74,7 @@ virtualmachines:
           U1n7dd9ahyLiuZayPg==
           -----END CERTIFICATE-----
   - name: "aap"
-    image: "aap-2026-12-10"
+    image: "aap-2026-12-17"
     bootloader: efi
     register_satellite: false
     memory: "32G"

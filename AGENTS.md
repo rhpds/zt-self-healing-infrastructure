@@ -31,7 +31,8 @@ Read order for a new agent:
 
 - `satellite.lab` — Satellite, preseeded with demo CVEs (`ca-certificates`
   Critical, `libbrotli` Important), `web1.lab` and `test1.lab` registered.
-- `aap.lab` — AAP 2.7 containerized on RHEL 10.1 VM (`aap-2026-12-10`),
+- `aap.lab` — AAP 2.7 containerized on RHEL 10.1 VM (`aap-2026-12-17`;
+  2026-12-10 image superseded, still in the library unmodified),
   gateway on 443 (envoy), UI at `/ui/`. Controller API reachable at
   `/api/controller/v2/ping/` (and `/api/gateway/v1/ping/` for gateway).
 - `ao.lab` — Automation Orchestrator 2026.8 containerized on RHEL 10.1 VM
@@ -59,6 +60,12 @@ Read order for a new agent:
   pasted in plaintext.**
 - AO session JWTs printed by curl commands during debugging were discarded;
   any appearance in future logs should be treated as compromised.
+- **The Red Hat registry service account used for the 2026-12-10 AAP build
+  was present in plaintext on the build VM** (`/home/aap/aap-install/…/inventory-growth`,
+  `registry_password`) and in the installer `manifest.zip`; both were baked
+  into `aap-2026-12-10`. The 2026-12-17 image scrubs them (see decision log
+  entry 16), but the account is effectively exposed through the original
+  image: **the user should rotate it.** Runtime needs no registry access.
 
 ## Decision log (why things are the way they are)
 
@@ -191,7 +198,31 @@ Read order for a new agent:
     re-pull and re-register (or bake the DE into the rebuilt image).
     EDA API quirk: creating a decision environment requires
     `organization_id` in the POST body; `organization` is rejected. See
-    `docs/lab-build-status.md`.
+    `docs/lab-build-status.md`. (Superseded by entry 16 — the 2026-12-17
+    image bakes the DE.)
+16. **`aap-2026-12-17`: snapshot of the AAP VM with the EDA DE baked in;
+    aap.lab is offline by policy.** On 2026-12-17 the live AAP VM was
+    scrubbed for imaging: `/home/aap/aap-install/` deleted (it contained
+    the subscription `manifest.zip` and `inventory-growth` with the
+    registry service-account credentials in plaintext), registry
+    `auth.json` deleted **except** the installer-mandated 2-byte `{}`
+    stub the receptor container bind-mounts (deleting it breaks
+    receptor.service at boot — found the hard way), the empty
+    `receptor-layer` artifact auth.json removed, journals and rotated
+    logs vacuumed, wtmp/btmp/lastlog truncated, `cloud-init clean
+    --machine-id` done, and `subscription-manager unregister && clean`
+    run (Insights was already off; AAP analytics gathering is disabled).
+    The disk was imaged as `aap-2026-12-17`; a cold-boot validation VM
+    passed: AAP healthy from scratch, receptor Up, EDA DE
+    `de-supported-rhel9` id 1 present with `pull_policy: missing`, no
+    credential material on disk, no RH registration, UI 200, from a
+    different IP. **`aap.lab` is intended to have no internet access —
+    ever; the image needs none.** Exported to
+    `gs://rhdp_images/aap-2026-12-17.qcow2` (19.4 GiB, new object; library
+    images are never overwritten) via the **native Daisy workflow**
+    (`gcloud compute images export`, ~11 min — Daisy works here despite the
+    old hang notes). `config/instances.yaml` points the
+    `aap` VM at `aap-2026-12-17`.
 
 ## Provision-time machinery (as of this writing)
 
@@ -248,6 +279,14 @@ unreadable by `ansible` — scripts `cd /` first.
   rewrite them only as part of the migration, not ad hoc.
 - `hosts: all:!localhost` in `main.yml` — adding a host to the loop wires it
   into provisioning; the `setup-<host>.sh` filename must match exactly.
+- **Images in `gs://rhdp_images/` are never overwritten or replaced in
+  place.** Every export goes to a new object name (date-stamped, e.g.
+  `aap-2026-12-17.qcow2`); existing images are consumed by RHDP labs and
+  must stay byte-identical.
+- **Image exports use the native `gcloud compute images export` (Daisy)
+  workflow.** The manual helper-VM/qemu-img fallback exists in
+  `satellite-image-maintenance` because Daisy historically hung here, but
+  do not use it without asking; retry Daisy on failure instead.
 - AAP job template 10 (`ao-integration-demo`) and inventory 2 are seeded
   demo content; they exist to prove AO→AAP connectivity, nothing more.
 - `ansible_connection: local` on that host is intentional, not a hack to
@@ -279,7 +318,7 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
 
 ## Open items (in rough priority order)
 
-1. **Seed the CVE demo content** in `aap-2026-12-10` / `ao-2026-12-10`
+1. **Seed the CVE demo content** in `aap-2026-12-17` / `ao-2026-12-10`
    (workflows: Self-Healing Infrastructure Validation, CVE Demo Reset;
    AAP: EDA event stream + activation, relay job template, credentials,
    execution environments; AO: `self-healing-cve` webhook trigger).
