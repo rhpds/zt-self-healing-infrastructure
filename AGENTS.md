@@ -16,12 +16,14 @@ human decides) → production gets patched and re-verified.
 Read order for a new agent:
 
 1. `README.adoc` — current layout and image provenance.
-2. `content/modules/ROOT/pages/01-introduction.adoc` — credentials and lab
+2. `docs/lab-build-status.md` — current state of the in-flight lab build
+   (what is wired, what is blocked, resume checklist). Read this second.
+3. `content/modules/ROOT/pages/01-introduction.adoc` — credentials and lab
    flow; modules 02–08 walk the attendee through the CVE remediation.
-3. `config/instances.yaml` + `ui-config.yml` — VM definitions, routes, tabs.
-4. `setup-automation/` — provision-time scripts run as root on each VM
+4. `config/instances.yaml` + `ui-config.yml` — VM definitions, routes, tabs.
+5. `setup-automation/` — provision-time scripts run as root on each VM
    (via `main.yml` + the ZeroTouch ansible-runner bastion API).
-5. `runtime-automation/` — per-module solve scripts run via the showroom
+6. `runtime-automation/` — per-module solve scripts run via the showroom
    "solve" button API. NOTE: the CVE workflows are not seeded yet; see
    open items.
 
@@ -72,6 +74,9 @@ Read order for a new agent:
    workflows. `config/instances.yaml` and `ui-config.yml` are wired; the lab
    content and `runtime-automation/` have been updated for the two-VM
    layout, but the CVE workflows are still not seeded.
+   **Status as of 2026-12-17:** see `docs/lab-build-status.md` — clients
+   register to the satellite, errata 88455/90449 applicable, REX works;
+   EDA is completely unwired (blocked on a Decision Environment image).
 3. **Static credentials everywhere.** User directive: credentials are the
    static ones documented in module 01. The AO AAP integration credential
    uses basic auth; no per-provision token minting.
@@ -162,20 +167,35 @@ Read order for a new agent:
     file were updated. Zero occurrences of the retired deployment's
     hostnames, image names, and credentials remain; the CVE workflows
     stay unseeded (open item 1).
+14. **Lab build resumed on the live VMs; in-flight, blocked on the EDA
+    Decision Environment.** `web1.lab`/`test1.lab` were registered to
+    `satellite.lab` with the `RHEL10` activation key via new
+    `setup-web1.sh`/`setup-test1.sh` (create `ansible` user, strip stale
+    CDN identity, `hammer host-registration generate-command` over root
+    ssh, insights upload); `main.yml` now includes `web1`/`test1`. REX
+    (`uptime`) succeeded; Satellite reports RHSA-2026:88455/90449
+    applicable; `Global Status: Error` is expected (security errata
+    applicable). EDA has zero decision environments, projects, rulebooks,
+    activations, credentials, or event streams — an EDA image must come
+    from `registry.redhat.io` (needs Customer Portal credentials) or be
+    built from `registry.access.redhat.com/ubi9` + PyPI. See
+    `docs/lab-build-status.md` for the full state and resume checklist.
 
 ## Provision-time machinery (as of this writing)
 
-`setup-automation/main.yml` adds `satellite`, `ao`, `aap` to the inventory;
-per-host `setup-<host>.sh` runs as root on the target VM via the bastion
-ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD` env; SSH; `become:
-true`; output to `/tmp/setup-scripts/setup-<host>.log`).
+`setup-automation/main.yml` adds `satellite`, `ao`, `aap`, `web1`, `test1`
+to the inventory; per-host `setup-<host>.sh` runs as root on the target VM
+via the bastion ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD`
+env; SSH; `become: true`; output to `/tmp/setup-scripts/setup-<host>.log`).
 
 - `setup-satellite.sh` — verifies the Satellite's baked-in demo content
   (remote-execution settings, the `RHEL10` activation key, registered
   hosts). No route pinning or hosts-file setup remains.
-- `setup-web1.sh` / `setup-test1.sh` — clients; written but **not wired**
-  into `main.yml` (web1/test1 intentionally not in the loop during the
-  provisioning-failure debugging; re-adding them is pending migration).
+- `setup-web1.sh` / `setup-test1.sh` — clients; in the loop (see open
+  item 3). Create the `ansible` user + passwordless sudo, strip the stale
+  CDN identity, fetch a `hammer host-registration generate-command` from
+  the satellite over root ssh, run it (insights + REX enabled), trigger
+  insights/profile uploads. RHEL10 activation key, org 1, location 2.
 - `setup-ao.sh` — waits for AO + AAP; allowlists `aap.lab` in the quadlets;
   recreates the API/worker containers only if the running pod lacks the env;
   logs into AO (`https://ao.lab/api/v1/auth/login`, static module-1 AO
@@ -255,7 +275,13 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
    `WF_ID`/`RESET_WF` or hard-code them once seeded; verify the solve
    buttons; remove the "not seeded" notices in modules 05 and 08), and
    confirm the modules and tabs match the two-VM layout end to end.
-3. **Re-add `web1` and `test1` to the setup loop** (scripts already exist).
+3. **Obtain an EDA Decision Environment** (see `docs/lab-build-status.md`;
+   `registry.redhat.io` needs Customer Portal credentials, or build from
+   `registry.access.redhat.com/ubi9` + PyPI), then wire module 2:
+   EDA rulebook/activation `Satellite REX Events`, AO service account for
+   the relay, `AO - Relay Satellite Event` job template, Satellite webhook
+   → EDA, AO skeleton `Self-Healing Infrastructure Validation`
+   (`self-healing-cve` trigger), end-to-end REX smoke test.
 4. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
    vs. AAP personal access tokens with documented expiry handling.
 5. **Rotate the GitHub token** used for this session's pushes (it leaked in
