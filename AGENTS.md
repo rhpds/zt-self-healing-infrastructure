@@ -16,18 +16,16 @@ human decides) → production gets patched and re-verified.
 Read order for a new agent:
 
 1. `README.adoc` — current layout and image provenance.
-2. `docs/image.md` — history of the SNO (single-node OpenShift) image that
-   was **retired**; explains why so much stale SNO material exists in this
-   repo.
-3. `content/modules/ROOT/pages/01-introduction.adoc` — credentials and lab
+2. `content/modules/ROOT/pages/01-introduction.adoc` — credentials and lab
    flow; modules 02–08 walk the attendee through the CVE remediation.
-4. `config/instances.yaml` + `ui-config.yml` — VM definitions, routes, tabs.
-5. `setup-automation/` — provision-time scripts run as root on each VM
+3. `config/instances.yaml` + `ui-config.yml` — VM definitions, routes, tabs.
+4. `setup-automation/` — provision-time scripts run as root on each VM
    (via `main.yml` + the ZeroTouch ansible-runner bastion API).
-6. `runtime-automation/` — per-module solve scripts run via the showroom
-   "solve" button API. NOTE: still points at the retired SNO (see exceptions).
+5. `runtime-automation/` — per-module solve scripts run via the showroom
+   "solve" button API. NOTE: the CVE workflows are not seeded yet; see
+   open items.
 
-## Current architecture (post-SNO)
+## Current architecture
 
 - `satellite.lab` — Satellite, preseeded with demo CVEs (`ca-certificates`
   Critical, `libbrotli` Important), `web1.lab` and `test1.lab` registered.
@@ -49,7 +47,7 @@ Read order for a new agent:
   AAP `NR0vllLwgbH0wFC3qH7ymuKj`, AO `OdnHKvNKsMwANglRdgRunoQY`).
   Keep them; do not invent new users or rotate passwords.
 - They authenticate against the lab VMs only. Never reuse them anywhere
-  else (docs/image.md forbids using them against the live demo).
+  else; they were issued for the lab images and the demo environment.
 - The AO→AAP integration deliberately uses AAP basic auth (username `admin`
   + the password above), not a personal access token. AO's "Ansible
   Automation Platform" credential type accepts either.
@@ -62,17 +60,18 @@ Read order for a new agent:
 
 ## Decision log (why things are the way they are)
 
-1. **SNO retired.** The lab previously used a point-in-time clone of the
-   live automation-orchestrator demo (`sno-self-healing-2026-12-04`, cloned
-   in GCP project `tmm-instruqt-11-26-2021`). It carried the full demo
-   state, but it was heavy and the data couldn't be split out of the image.
-   Replacement: two small RHEL 10.1 VMs running containerized AAP/AO on
-   Podman, with satellite + web1/test1 added later.
+1. **Prior single-node deployment retired.** The lab previously used a
+   point-in-time clone of the live automation-orchestrator demo cluster
+   (in GCP project `tmm-instruqt-11-26-2021`). It carried the full demo
+   state, but it was heavy and the data couldn't be split out of the
+   image. Replacement: two small RHEL 10.1 VMs running containerized
+   AAP/AO on Podman, with satellite + web1/test1 added later.
 2. **Clean images carry only the ping integration demo.** `aap-2026-12-10`
    and `ao-2026-12-10` do not contain the CVE workflows, the EDA activation,
    or the "Self-Healing Infrastructure Validation" / "CVE Demo Reset"
    workflows. `config/instances.yaml` and `ui-config.yml` are wired; the lab
-   content and runtime-automation were not yet migrated.
+   content and `runtime-automation/` have been updated for the two-VM
+   layout, but the CVE workflows are still not seeded.
 3. **Static credentials everywhere.** User directive: credentials are the
    static ones documented in module 01. The AO AAP integration credential
    uses basic auth; no per-provision token minting.
@@ -151,6 +150,18 @@ Read order for a new agent:
     do not push fixes to `main` or to other branches. No git credentials
     are persisted in this environment — pushes require a transient token
     supplied per session (see open items).
+13. **All references to the retired single-node deployment were removed.**
+    On 2026-12-17 the repo was scrubbed: `docs/image.md` (the retired
+    build/verification log, including its retired credentials) was
+    deleted; `setup-satellite.sh` no longer pins retired routes in
+    `/etc/hosts`; `runtime-automation/04–08` were repointed at
+    `https://ao.lab` with the static module-1 AO credential, and the dead
+    workflow IDs were replaced by `WF_ID`/`RESET_WF` env vars that default
+    to unset (modules 05 and 08 exit 0 with a "not seeded" notice); the
+    lab pages 01–02 describe the two-VM layout; `README.adoc` and this
+    file were updated. Zero occurrences of the retired deployment's
+    hostnames, image names, and credentials remain; the CVE workflows
+    stay unseeded (open item 1).
 
 ## Provision-time machinery (as of this writing)
 
@@ -159,8 +170,9 @@ per-host `setup-<host>.sh` runs as root on the target VM via the bastion
 ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD` env; SSH; `become:
 true`; output to `/tmp/setup-scripts/setup-<host>.log`).
 
-- `setup-satellite.sh` — SNO-era leftovers (hosts-file pins for SNO routes);
-  effectively a no-op now; needs migration, not deletion.
+- `setup-satellite.sh` — verifies the Satellite's baked-in demo content
+  (remote-execution settings, the `RHEL10` activation key, registered
+  hosts). No route pinning or hosts-file setup remains.
 - `setup-web1.sh` / `setup-test1.sh` — clients; written but **not wired**
   into `main.yml` (web1/test1 intentionally not in the loop during the
   provisioning-failure debugging; re-adding them is pending migration).
@@ -191,16 +203,17 @@ unreadable by `ansible` — scripts `cd /` first.
 - `content/modules/ROOT/pages/01-introduction.adoc` credentials are indexed
   by the lab instructions; changing them breaks every screenshot.
 - `runtime-automation/*/solve-satellite.sh` and `runtime-automation/main.yml`
-  reference the **retired SNO** (`orchestrator-orchestrator.apps.sno.tmm.lab`,
-  the SNO-era AO password recorded in `docs/image.md`, reset workflow id
-  `e87aed08-...`, AAP token auth). They are stale, not sacred. Do not "fix"
-  them piecemeal without understanding the migration plan in the README.
-- `setup-automation/setup-satellite.sh` pins hosts entries for
-  `*.apps.sno.tmm.lab` — SNO-era; leave until migrated.
-- `content/modules/ROOT/pages/02-*…08-*.adoc` describe the SNO-era flow
-  (`sno.lab`, "Automation Orchestrator runs on the SNO"; the SNO-era AO
-  password via README lineage). The modules are the product; rewrite them
-  only as part of the migration, not ad hoc.
+  — the CVE demo content they drive (workflow IDs `f50d0b2f-…`, `e87aed08-…`,
+  approvals `approve_validation` / `approve_production`) is not seeded into
+  the current images. Modules 05 and 08 exit 0 with a "not seeded" notice
+  until `WF_ID`/`RESET_WF` are set or the content is seeded. Modules 04, 06,
+  07 target `https://ao.lab` with the static module-1 AO credential and work
+  once approvals/workflows exist. Do not re-add dead endpoint references;
+  seed first.
+- `content/modules/ROOT/pages/02-*…08-*.adoc` describe the intended
+  closed-loop flow; the CVE workflows it references are not seeded yet.
+  Pages 01–02 describe the two-VM layout. The modules are the product;
+  rewrite them only as part of the migration, not ad hoc.
 - `hosts: all:!localhost` in `main.yml` — adding a host to the loop wires it
   into provisioning; the `setup-<host>.sh` filename must match exactly.
 - AAP job template 10 (`ao-integration-demo`) and inventory 2 are seeded
@@ -238,8 +251,10 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
    (workflows: Self-Healing Infrastructure Validation, CVE Demo Reset;
    AAP: EDA event stream + activation, relay job template, credentials,
    execution environments; AO: `self-healing-cve` webhook trigger).
-2. **Migrate lab content + runtime-automation off the SNO** (module 01–08
-   and solve scripts: new hostnames, new credentials, new endpoints).
+2. **Seed `runtime-automation` against the seeded content** (set
+   `WF_ID`/`RESET_WF` or hard-code them once seeded; verify the solve
+   buttons; remove the "not seeded" notices in modules 05 and 08), and
+   confirm the modules and tabs match the two-VM layout end to end.
 3. **Re-add `web1` and `test1` to the setup loop** (scripts already exist).
 4. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
    vs. AAP personal access tokens with documented expiry handling.

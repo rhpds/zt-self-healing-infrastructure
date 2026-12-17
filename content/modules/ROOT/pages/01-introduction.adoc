@@ -21,10 +21,8 @@ decide what ships.
 
 [arabic]
 . `+satellite.lab+` - Red Hat Satellite (preinstalled, preseeded with the demo CVE)
-. `+sno.lab+` - Single Node OpenShift (preinstalled) running:
-*** Ansible Automation Platform (AAP) 2.7 with Event-Driven Ansible
-*** Automation Orchestrator (the workflow engine)
-*** Red Hat OpenShift AI integration to a remote model server (RHAII)
+. `+aap.lab+` - Ansible Automation Platform 2.7 with Event-Driven Ansible (preinstalled)
+. `+ao.lab+` - Automation Orchestrator, the workflow engine (preinstalled), integrated with Red Hat AI via a remote model server (RHAII)
 . `+web1.lab+` - the production RHEL 10 host
 . `+test1.lab+` - the pre-provisioned test environment, a clone of `+web1.lab+`
 

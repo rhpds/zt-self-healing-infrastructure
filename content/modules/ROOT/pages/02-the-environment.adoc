@@ -2,7 +2,7 @@
 
 == The Environment
 
-Before triggering the event, get to know the four hosts. Use the tabs at the
+Before triggering the event, get to know the five hosts. Use the tabs at the
 top of the lab.
 
 === Satellite
@@ -43,8 +43,8 @@ service, so these appear as fixable CVEs.
 
 === Event-Driven Ansible
 
-The SNO runs Event-Driven Ansible as part of AAP. The webhook that Satellite
-calls is already configured: `AAP EDA Webhook - SNO`, pointed at the
+AAP runs Event-Driven Ansible. The webhook that Satellite
+calls is already configured: `AAP EDA Webhook`, pointed at the
 `Satellite REX Events` EDA activation.
 
 You can see the activation in the AAP Web UI under `Automation Decisions ->
@@ -54,7 +54,7 @@ Automation Orchestrator.
 
 === Automation Orchestrator
 
-The SNO also runs Automation Orchestrator. Log into it with the credentials
+`+ao.lab+` runs Automation Orchestrator. Log into it with the credentials
 from the previous module.
 
 Open the *Workflows* page. The one you want is **Self-Healing Infrastructure

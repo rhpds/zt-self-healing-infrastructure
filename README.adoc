@@ -14,30 +14,17 @@ Five virtual machines on one network:
 * `web1.lab` - the production RHEL 10 host
 * `test1.lab` - the pre-provisioned test environment
 
-NOTE: the `aap-2026-12-10` and `ao-2026-12-10` images are clean Platform installs. They currently carry only the ping integration demo; the CVE workflows, EDA event stream and activation, and the Self-Healing Infrastructure Validation workflow are not yet seeded into them. `config/instances.yaml` and `ui-config.yml` are wired, but the lab modules and `setup-automation/` still reference the retired SNO deployment and will be migrated next.
+NOTE: the `aap-2026-12-10` and `ao-2026-12-10` images are clean Platform installs. They currently carry only the ping integration demo; the CVE workflows, EDA event stream and activation, and the Self-Healing Infrastructure Validation workflow are not yet seeded into them. `config/instances.yaml` and `ui-config.yml` are wired, and the lab modules and `setup-automation/` have been updated for the two-VM layout.
 
 == Image provenance
 
-The lab previously used `sno-self-healing-2026-12-04`, a point-in-time clone of the
-running automation-orchestrator demo cluster (OpenShift 4.22.18, AAP 2.7,
-Automation Orchestrator 2026.8). The SNO VM has been replaced in this lab by
-two small RHEL 10.1 VMs running containerized AAP 2.7 (`aap-2026-12-10`) and
-containerized Automation Orchestrator (`ao-2026-12-10`) on Podman. See
-`docs/image.md` for the retired SNO image lineage and verification log.
-
-* the full demo state: 6 Automation Orchestrator workflows including
-  **Self-Healing Infrastructure Validation** (the lab flow) and **CVE Demo Reset**,
-  1500+ recorded executions, AAP credentials/projects/execution environments,
-* both databases folded onto the boot disk as hostPath volumes (`/var/lib/lab-pg`),
-  so the image boots standalone with no external storage,
-* `imagePullPolicy: IfNotPresent` patches and all container images cached in
-  CRI-O, so nothing needs to be downloaded at provision time,
-* three short-host OpenShift Routes (`aap`, `orchestrator`, `console`) so the
-  ZeroTouch/showroom gateway can expose the apps with short SNI,
-* an nftables DNAT rule (`lab-ingress-dnat.service`) that forwards the SNO's
-  `eth0` ports 80/443 to the router, so Satellite can reach the EDA webhook.
-
-See link:docs/image.md[docs/image.md] for the full build and verification log.
+The lab runs two small RHEL 10.1 VMs: `aap-2026-12-10` runs containerized
+AAP 2.7 (gateway, controller, hub, EDA, metrics) and `ao-2026-12-10` runs
+containerized Automation Orchestrator 2026.8 on Podman. Both are exported
+for the RHDP image library as `gs://rhdp_images/aap-2026-12-10.qcow2` and
+`gs://rhdp_images/ao-2026-12-10.qcow2`. The images are clean platform
+installs: they do not carry the CVE workflows, the EDA activation, or the
+recorded demo state.
 
 The Satellite image (`satellite-server-1-6-19-11-04-26`) is the same one the
 live automation-orchestrator demo runs, with the demo CVE (`ca-certificates`,
