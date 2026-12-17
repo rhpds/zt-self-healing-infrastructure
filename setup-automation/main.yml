@@ -21,6 +21,7 @@
     loop:
       - satellite
       - ao
+      - aap
 - name: Demo Playbook for the ansible-runner API
   hosts: all:!localhost
   gather_facts: false
