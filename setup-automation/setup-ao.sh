@@ -171,3 +171,122 @@ echo "$FINAL" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("vali
 echo "$FINAL" | grep -q '"validation_status":"available"' \
   && echo 'SUCCESS: AO -> AAP integration is available' \
   || { echo 'FAILURE: integration did not validate; check AO UI and the log above'; exit 1; }
+
+# --- serve the lab repo over git:// at boot (needed by AAP/EDA project syncs) -
+# AAP and EDA spawn isolated execution environments that cannot route to
+# aap.lab at all; they CAN reach ao.lab. The AAP project `self-healing-lab`
+# and the EDA project `self-healing-lab` therefore clone from this host's
+# git daemon on port 9419. The content below is byte-identical to
+# rulebooks/ and relay/ in the git repo; the repo is the source of truth.
+# Idempotent; installs a systemd unit so the daemon survives reboots.
+LAB_SRC=/root/lab-seed-src/self-healing-lab
+LAB_SEED=/root/lab-seed/self-healing-lab
+
+rm -rf "$LAB_SRC"
+mkdir -p "$LAB_SRC/rulebooks" "$LAB_SRC/relay"
+
+cat > "$LAB_SRC/rulebooks/satellite-rex-events.yml" <<'RULEBOOK_EOF'
+---
+# EDA rulebook: Satellite REX events for the Self-Healing Infrastructure lab.
+#
+# Fed by the `satellite-rex-events` event stream (basic-auth webhook), which
+# the Satellite webhook `AAP EDA Webhook` posts to on
+#   actions.remote_execution.run_host_job_succeeded
+# (remote execution job succeeded on web1.lab).
+#
+# The `name` of the source is how the activation's `source_mappings` pairs
+# this source with the `satellite-rex-events` event stream; keep it stable.
+# The webhook is dedicated to that single Satellite event type, so any event
+# that arrives here is a REX success. Keep the condition permissive; tighten
+# once the exact Satellite payload shape is observed (see AGENTS.md /
+# docs/lab-build-status.md).
+- name: Satellite REX Events
+  hosts: all
+  sources:
+    - name: satellite_rex_events
+      ansible.eda.webhook:
+        host: 0.0.0.0
+        port: 5000
+  rules:
+    - name: REX job succeeded on a Satellite-managed host
+      condition: event.payload != null
+      action:
+        run_job_template:
+          name: AO - Relay Satellite Event
+          organization: Default
+RULEBOOK_EOF
+
+cat > "$LAB_SRC/relay/relay.yml" <<'RELAY_EOF'
+---
+# Relay the Satellite event into Automation Orchestrator.
+# Invoked by the `AO - Relay Satellite Event` job template from the
+# `Satellite REX Events` EDA activation.
+#
+# Expects AO_CLIENT_ID and AO_CLIENT_SECRET in the environment (injected by
+# the `AO - relay-bot` credential via the `Automation Orchestrator (AO Relay)
+# client credentials` credential type's env injector). These belong to the
+# `relay-bot` AO service account, which is authorized on the `self-healing-cve`
+# webhook trigger. The playbook mints a short-lived access token per run; AO
+# access tokens expire in minutes, so no long-lived token is stored.
+#
+# Endpoints default to the lab VM; override with the AO_URL / AO_WEBHOOK_PATH
+# environment variables if the lab is rebuilt elsewhere.
+- name: Relay Satellite event to Automation Orchestrator
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Mint a short-lived AO access token (client_credentials grant)
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/auth/token"
+        method: POST
+        body_format: form-urlencoded
+        body:
+          grant_type: client_credentials
+          client_id: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_ID') }}"
+          client_secret: "{{ lookup('ansible.builtin.env', 'AO_CLIENT_SECRET') }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200]
+      register: ao_token_response
+
+    - name: POST the Satellite event payload to AO's webhook trigger
+      ansible.builtin.uri:
+        url: "{{ lookup('ansible.builtin.env', 'AO_URL') | default('https://ao.lab', true) }}/api/v1/webhooks/{{ lookup('ansible.builtin.env', 'AO_WEBHOOK_PATH') | default('self-healing-cve', true) }}"
+        method: POST
+        headers:
+          Authorization: "Bearer {{ ao_token_response.json.access_token }}"
+        body_format: json
+        body: "{{ ansible_eda.event.payload | default({}) | to_json }}"
+        return_content: true
+        validate_certs: false
+        status_code: [200, 201, 202]
+      register: ao_response
+
+    - name: Show AO's response
+      ansible.builtin.debug:
+        var: ao_response.content
+RELAY_EOF
+
+git -C "$LAB_SRC" init -q
+git -C "$LAB_SRC" add -A
+git -C "$LAB_SRC" -c user.name='lab' -c user.email='lab@ao.lab' commit -qm 'self-healing-lab: rulebook + relay playbook'
+rm -rf "$LAB_SEED"
+mkdir -p /root/lab-seed
+git clone --bare --quiet "$LAB_SRC" "$LAB_SEED"
+
+cat > /etc/systemd/system/lab-seed-git-daemon.service <<'UNIT_EOF'
+[Unit]
+Description=git daemon serving the self-healing-lab repo (AAP/EDA project syncs)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/git daemon --export-all --base-path=/root/lab-seed --port=9419 --reuseaddr
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT_EOF
+systemctl daemon-reload
+systemctl enable --now lab-seed-git-daemon.service
+git ls-remote git://127.0.0.1:9419/self-healing-lab refs/heads/master \
+  && echo 'SUCCESS: self-healing-lab repo served on ao.lab:9419'

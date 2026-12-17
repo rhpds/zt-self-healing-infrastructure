@@ -14,17 +14,17 @@ Five virtual machines on one network:
 * `web1.lab` - the production RHEL 10 host
 * `test1.lab` - the pre-provisioned test environment
 
-NOTE: the `aap-2026-12-17` and `ao-2026-12-10` images are clean Platform installs. They currently carry only the ping integration demo; the CVE workflows, EDA event stream and activation, and the Self-Healing Infrastructure Validation workflow are not yet seeded into them. `aap-2026-12-17` additionally carries the EDA decision environment `de-supported-rhel9` pre-pulled and registered (pull policy `missing`) and is offline-capable throughout; `aap.lab` is intended to have no internet access. `config/instances.yaml` and `ui-config.yml` are wired, and the lab modules and `setup-automation/` have been updated for the two-VM layout.
+NOTE: the `aap-2026-12-17-v2` and `ao-2026-12-10` images are clean Platform installs. They currently carry the ping integration demo and the EDA `Satellite REX Events` wiring (event stream, activation, relay job template) plus the `Self-Healing Infrastructure Validation` skeleton workflow; the actual CVE remediation workflows are not yet seeded. `aap-2026-12-17-v2` additionally carries the EDA decision environment `de-supported-rhel9` pre-pulled and registered (pull policy `missing`) and is offline-capable throughout; `aap.lab` is intended to have no internet access. `config/instances.yaml` and `ui-config.yml` are wired, and the lab modules and `setup-automation/` have been updated for the two-VM layout.
 
 == Image provenance
 
-The lab runs two small RHEL 10.1 VMs: `aap-2026-12-17` runs containerized
+The lab runs two small RHEL 10.1 VMs: `aap-2026-12-17-v2` runs containerized
 AAP 2.7 (gateway, controller, hub, EDA, metrics) and `ao-2026-12-10` runs
 containerized Automation Orchestrator 2026.8 on Podman. Both are exported
 for the RHDP image library as `gs://rhdp_images/aap-2026-12-17.qcow2` and
 `gs://rhdp_images/ao-2026-12-10.qcow2`. The images are clean platform
 installs: they do not carry the CVE workflows, the EDA activation, or the
-recorded demo state. `aap-2026-12-17` (a snapshot of the 2026-12-10 AAP
+recorded demo state. `aap-2026-12-17-v2` (a snapshot of the 2026-12-10 AAP
 build with the EDA decision environment baked in and all credentials,
 installation leftovers and CDN registration scrubbed) succeeds
 `aap-2026-12-10`, which remains in the library unmodified.
@@ -45,6 +45,6 @@ utilities/lab-clean
 == Deploying
 
 Point the ZeroTouch/showroom platform at this git repo. The image library
-must already contain `aap-2026-12-17` (exported as
+must already contain `aap-2026-12-17-v2` (exported as
 `gs://rhdp_images/aap-2026-12-17.qcow2`) and `ao-2026-12-10` (exported as
 `gs://rhdp_images/ao-2026-12-10.qcow2`).

@@ -14,7 +14,8 @@ decision record.
   (RHEL 10 BaseOS/AppStream at el10_2 stream, Satellite Maintenance,
   satellite-client). Lightspeed vulnerability service is enabled.
 * `aap.lab` — AAP 2.7 containerized, RHEL 10.1. Gateway/controller/hub/EDA.
-  Image: `aap-2026-12-17` (2026-12-10 image superseded, still in the library).
+  Image: `aap-2026-12-17-v2` (`aap-2026-12-17` superseded it; 2026-12-10 image
+  still in the library).
 * `ao.lab` — Automation Orchestrator 2026.8 containerized.
 * `web1.lab` / `test1.lab` — RHEL 10.1 clients.
 
@@ -111,66 +112,137 @@ decision record.
   module 05/08 solve scripts repointed at `https://ao.lab` with the static
   module-1 AO credential; `WF_ID`/`RESET_WF` unset by default (not seeded
   yet).
-* `config/instances.yaml` now points the `aap` VM at `aap-2026-12-17`
-  (2026-12-17).
+* `config/instances.yaml` now points the `aap` VM at `aap-2026-12-17-v2`
+  (2026-12-17; the DE-baked image rebuilt with the v2 tag).
+
+== Module 2 ("The environment") — DONE and verified live (2026-12-17)
+
+The full event loop now works end to end:
+
+  REX `uptime` on web1.lab (job invocation 3, succeeded)
+    -> Satellite webhook `AAP EDA Webhook` fired
+    -> EDA event stream `satellite-rex-events` received it (basic auth)
+    -> activation `Satellite REX Events` rule fired (eventsProcessed/rulesTriggered 3)
+    -> AAP job 64 `AO - Relay Satellite Event` **successful**
+    -> AO execution `ba059c5e-1caf-427c-b281-a44d5ab38b6c` of
+       `Self-Healing Infrastructure Validation` **completed** (webhook_trigger)
+    -> placeholder activity ran job template 10 (job 65 `ao-integration-demo`, successful)
+
+The skeleton workflow runs the AO->AAP proof job as its placeholder activity;
+the real CVE remediation flow is NOT seeded (see open items).
+
+=== Provision-time wiring (`setup-ao.sh` / `setup-aap.sh`, idempotent)
+
+* `setup-ao.sh`: in addition to the AO->AAP integration fix, it seeds a
+  bare git repo `self-healing-lab` on ao.lab (`/root/lab-seed/self-healing-lab`)
+  from inline heredocs of `rulebooks/` + `relay/`, served by a systemd unit
+  `lab-seed-git-daemon.service` on port **9419**. AAP and EDA spawn isolated
+  EEs that cannot reach aap.lab at all (their podman spawn gets a label that
+  breaks slirp host access, and file:// paths are not visible inside them),
+  so both project syncs clone from `git://ao.lab:9419/self-healing-lab`
+  instead.
+* `setup-aap.sh`: additionally sets `CONTROLLER_URL: https://aap.lab/api/controller/`
+  in `/home/aap/aap/eda/etc/settings.yaml` (before the `...` document-end
+  marker, backup made) and restarts the EDA stack. Without this, **every**
+  activation whose rulebook uses controller actions (e.g. `run_job_template`)
+  fails at startup with `ansible_rulebook.cli - ERROR - Terminating: Invalid controller url.`
+  (the installer leaves `CONTROLLER_URL` as the placeholder `default_controller_url`).
+
+=== What was created live (all 2026-12-17)
+
+* AO: project `self-healing-infrastructure` was created and then **deleted**
+  (204) again — the skeleton workflow ended up in the `default` project
+  alongside the seeded demo.
+* AO: service account `relay-bot` (project `default`, id
+  `f0ddc927-278a-4787-98ec-1f2e087553db`) with a `client_credentials` pair
+  (identifier `nx_sa_14b407c108de4d78`, expires 2027-06; secret is only in the
+  AAP credential, never in git). Authorized on the `self-healing-cve` webhook
+  trigger.
+* AO: `Self-Healing Infrastructure Validation` skeleton workflow (id
+  `524e5a6b-53ce-4dbc-baa3-c433af39f57d`), project `default`:
+  webhook trigger path `self-healing-cve` (authorized: relay-bot;
+  **published + enabled by the maintainer in the AO UI**; AO's API cannot
+  publish/enable workflows), placeholder activity = AAP job template 10
+  (`ao-integration-demo`, connection `local`). Note: AO's API can create
+  workflows but cannot edit/delete them or publish them; a first attempt
+  (id `2ac88dc0-…`, invalid `placeholder` node type) is **undeletable via
+  API** — deleting it in the AO UI was required (maintainer confirmed done).
+* AAP: credential type `Automation Orchestrator (AO Relay) client credentials`
+  (id 33, env injector `AO_CLIENT_ID`/`AO_CLIENT_SECRET`) and credential
+  `AO - relay-bot` (id 5).
+* AAP: project `self-healing-lab` (id 11, `git://ao.lab:9419/self-healing-lab`)
+  — syncs fine (unlike anything pointing at this VM; EEs can't reach it).
+* AAP: job template `AO - Relay Satellite Event` (id 12, playbook
+  `relay/relay.yml`, EE `ee-supported-rhel9` (id 4), credential `AO - relay-bot`,
+  org Default). Smoke-tested: job 57+62+63 (pre-publish, 404 from AO — expected),
+  job 64 succeeded.
+* AAP: EDA decision environment already present (`de-supported-rhel9`, id 1,
+  `pull_policy: missing`). EDA project `self-healing-lab` (id 1, same git URL),
+  synced; rulebook `satellite-rex-events.yml` registered (id 1). EDA credential
+  `satellite-rex-events` (Basic Event Stream auth, org Default id 1) and event
+  stream `satellite-rex-events` (id 1, uuid `84dacda7-148c-45ad-a327-8b19a79f1deb`,
+  ingest URL `https://aap.lab:443/eda-event-streams/api/eda/v1/external_event_stream/84dacda7-148c-45ad-a327-8b19a79f1deb/post/`).
+  EDA activation `Satellite REX Events` (id 1) — rulebook `satellite-rex-events.yml`,
+  DE id 1, bound to the event stream via `source_mappings`, AYW token `Self-Healing Lab EDA`
+  (id 1, gateway token scope `write`, 1-year expiry); **running**.
+  EDA requires an "AAP" (controller) credential or an awx token for rulebooks
+  that use controller actions; the activation uses the awx token.
+* Satellite: webhook `AAP EDA Webhook` (id 1, event
+  `actions.remote_execution.run_host_job_succeeded`, JSON POST, basic auth,
+  verify_ssl off) targeting the EDA event-stream ingest URL; custom webhook
+  template `Self-Healing Infrastructure - Payload` (id 253; the default
+  template crashes on this Satellite — `Safemode::NoMethodError` on
+  `@object.id` — so the webhook carries a minimal payload: `webhook id`,
+  `event_name`, `job_invocation_id`).
+* Note: the EDA/AAP projects clone from a git daemon on ao.lab (see above),
+  not from GitHub, so this VM needs no outbound access for the syncs. The
+  GitHub push of this branch happens from the dev session only.
 
 == BLOCKED / not done
 
-* Satellite webhook → EDA: **not created** (webhook list is empty).
-  Event to use: `actions.remote_execution.run_host_job_succeeded` (REX job
-  succeeded; module 02/03/04 semantics).
-* AO skeleton workflow `Self-Healing Infrastructure Validation`
-  (`self-healing-cve` webhook trigger): **not created**.
-* AO service account for the relay (`relay-bot` or similar), with minimum
-  permission to invoke the `self-healing-cve` webhook: **not created**.
-* Relay job template `AO - Relay Satellite Event` + AAP credential:
-  **not created**.
-* EDA project/rulebook/activation `Satellite REX Events`
-  (module 04's "CVE Pre-Prod Validation" activation): **not created**.
+* Nothing for module 2. Remaining: seed the CVE demo content (open item 1
+  in `AGENTS.md`): `run_job_template`-launched CVE validator workflows,
+  EDA activation already in place, relay + webhook proven.
 
 == Remaining work for module 2 ("The environment")
 
-. ~~Obtain/build an EDA decision environment~~ — **done 2026-12-17**:
-  `de-supported-rhel9` pulled into `aap`'s podman storage and registered
-  in EDA (id 1). NOTE: this is live state only — the `aap-2026-12-10`
-  image predates it, so any AAP image rebuild must re-pull and re-register.
-. Push (or set up) an EDA rulebook `Satellite REX Events` that matches
-  Satellite REX-succeeded events and calls the AAP job template
-  `AO - Relay Satellite Event`; create the EDA project pointing at this
-  repo, sync it, create the activation (`CVE Pre-Prod Validation`,
-  rulebook `Satellite REX Events`) on the `webhook` event stream.
-. Create the AO service account + token; store as an AAP credential.
-. Add the relay playbook to the repo (e.g. `relay/relay.yml`) and the
-  job template `AO - Relay Satellite Event` in AAP (playbook=relay.yml,
-  credential=the AO token credential; extra_vars carries the Satellite
-  event payload).
-. Create the AO skeleton workflow `Self-Healing Infrastructure Validation`
-  (webhook trigger path `self-healing-cve` + one placeholder activity).
-. Create the Satellite webhook → the EDA event-stream URL.
-. Verify the loop: REX `uptime` on web1 → rules-fired +1 → AO *Runs* shows
-  a run with the trigger payload.
+. ~~Obtain/build an EDA decision environment~~ — **done 2026-12-17** (id 1).
+. ~~Push/set up the `Satellite REX Events` rulebook~~ — **done 2026-12-17**
+  (`rulebooks/satellite-rex-events.yml`; EDA project `self-healing-lab`).
+. ~~AO service account + AAP credential~~ — **done 2026-12-17**
+  (`relay-bot`, credential `AO - relay-bot`).
+. ~~Relay job template + AAP credential~~ — **done 2026-12-17**
+  (`AO - Relay Satellite Event`, id 12).
+. ~~AO skeleton `Self-Healing Infrastructure Validation`~~ — **done 2026-12-17**
+  (id `524e5a6b-…`, published by maintainer).
+. ~~Satellite webhook~~ — **done 2026-12-17** (`AAP EDA Webhook`, id 1).
+. ~~End-to-end verification~~ — **done 2026-12-17** (REX invocation 3 →
+  activation rule fired → AAP job 64 successful → AO execution `ba059c5e`
+  completed via webhook).
 
 == Module 2 "Definition of done"
 
 * Satellite: web1/test1 registered, errata (incl. 88455/90449) applicable,
   Lightspeed reporting — **done**.
 * AAP: activation `Satellite REX Events` present and enabled on Automation
-  Decisions → Activations; relay job template visible — **DE done
-  2026-12-17 (`de-supported-rhel9`, id 1); activation pending**.
+  Decisions → Activations; relay job template visible — **done 2026-12-17**
+  (activation id 1, running; job template `AO - Relay Satellite Event` id 12).
 * AO: `Self-Healing Infrastructure Validation` visible on Workflows page —
-  **not started**.
-* Solve button `04-the-webhook-fires` works: webhook → EDA → relay → run.
+  **done 2026-12-17** (project `default`, published/enabled).
+* Solve button `04-the-webhook-fires` works: webhook → EDA → relay → run —
+  **verified 2026-12-17** (see the event-loop transcript above).
 
 == Resume checklist (new AAP image)
 
 When continuing in a rebuilt AAP image, verify/do in order:
 
 1. AAP gateway/controller are up; `setup-aap.sh` runs cleanly (host ping
-   demo patch, jobs/project updates deleted).
-2. AO→AAP integration is wired and `available`
-   (`setup-ao.sh` does this; it needs the AAP static credential).
-3. EDA DE registered **and baked into `aap-2026-12-17`** (2026-12-17); no
-   re-pull or re-register needed on rebuilds from that image onward.
+   demo patch, jobs/project updates deleted, `CONTROLLER_URL` set in the
+   EDA settings.yaml + EDA stack restarted).
+2. AO→AAP integration is wired and `available` **and** the git seed on
+   ao.lab is up (`setup-ao.sh` does both; it needs the AAP static credential).
+3. EDA DE is registered **and baked into `aap-2026-12-17-v2`** (2026-12-17);
+   no re-pull or re-register needed on rebuilds from that image onward.
    (Older images: re-pull + re-register manually.)
 4. EDA project/rulebook/activation, AO service account, relay job
    template, Satellite webhook, AO skeleton workflow — in any order, but
@@ -196,6 +268,12 @@ When continuing in a rebuilt AAP image, verify/do in order:
 
 * `utilities/lab-build`: SELinux EACCES without `:Z` on the bind mount,
   and it extracts `nookbag.zip` with `tar` instead of `unzip`.
+* EE podman spawns in this AAP install get `--security-opt label=level:s0:c100,c200`
+  (`DEFAULT_CONTAINER_RUN_OPTIONS`), which breaks slirp host access for
+  anything bound to this VM (e.g. `git://host.containers.internal:9418/…`);
+  they also cannot see the host filesystem at all (`file:///…` fails with
+  "does not appear to be a git repository"). Anything that must be reachable
+  from an EE therefore lives on ao.lab (the git seed on port 9419).
 * `aap.lab` SSH host keys change on every boot (the imaging scrub truncated
   the machine ID; cloud-init regenerates it per boot). If ssh fails with
   host-key mismatch, remove the stale `compute.<id>` line from

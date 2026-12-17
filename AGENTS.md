@@ -31,8 +31,8 @@ Read order for a new agent:
 
 - `satellite.lab` — Satellite, preseeded with demo CVEs (`ca-certificates`
   Critical, `libbrotli` Important), `web1.lab` and `test1.lab` registered.
-- `aap.lab` — AAP 2.7 containerized on RHEL 10.1 VM (`aap-2026-12-17`;
-  2026-12-10 image superseded, still in the library unmodified),
+- `aap.lab` — AAP 2.7 containerized on RHEL 10.1 VM (`aap-2026-12-17-v2`;
+  2026-12-17 image with the EDA decision environment baked in; older images superseded),
   gateway on 443 (envoy), UI at `/ui/`. Controller API reachable at
   `/api/controller/v2/ping/` (and `/api/gateway/v1/ping/` for gateway).
 - `ao.lab` — Automation Orchestrator 2026.8 containerized on RHEL 10.1 VM
@@ -200,6 +200,44 @@ Read order for a new agent:
     `organization_id` in the POST body; `organization` is rejected. See
     `docs/lab-build-status.md`. (Superseded by entry 16 — the 2026-12-17
     image bakes the DE.)
+17. **Module 2 ("The environment") is wired and verified end to end.**
+    `Satellite REX Events` EDA activation (id 1) matches
+    `actions.remote_execution.run_host_job_succeeded`; job template
+    `AO - Relay Satellite Event` (id 12, playbook `relay/relay.yml`,
+    credential `AO - relay-bot`) mints a short-lived AO token via
+    `client_credentials` and POSTs the event payload to AO's
+    `self-healing-cve` webhook; the skeleton
+    `Self-Healing Infrastructure Validation` workflow (id `524e5a6b-…`,
+    published in the AO UI by the maintainer — AO's API cannot publish)
+    runs job template 10 as its placeholder activity. Verified live
+    2026-12-17: REX `uptime` → rule fired → relay job 64 successful →
+    AO execution `ba059c5e` completed. Three provision-time lessons from
+    the build, all now in `setup-ao.sh`/`setup-aap.sh`:
+    (a) the EDA images ship `CONTROLLER_URL=default_controller_url`;
+    every activation with controller actions fails at startup with
+    `Terminating: Invalid controller url` until `CONTROLLER_URL` is set in
+    `/home/aap/aap/eda/etc/settings.yaml` (before the `...` YAML
+    document-end marker) and the EDA stack (daphne first — it serves the
+    rulebook websocket — then api/web/workers) is restarted;
+    (b) AAP/EDA project-sync EEs cannot see the host filesystem and
+    cannot reach this VM (slirp host access broken by the `s0:c100,c200`
+    MCS label on EE spawns), so the rulebook/relay content is cloned from
+    a git daemon on **ao.lab** (port 9419, systemd unit
+    `lab-seed-git-daemon.service`, content embedded in `setup-ao.sh` and
+    kept byte-identical to `rulebooks/` and `relay/`);
+    (c) the Satellite's default webhook payload template crashes on this
+    Satellite (`Safemode::NoMethodError: undefined method '#id' for
+    Actions::RemoteExecution::RunHostJob::Jail`); the lab uses the custom
+    `Self-Healing Infrastructure - Payload` webhook template (id 253:
+    `webhook id`, `event_name`, `job_invocation_id`).
+    The AO service account is `relay-bot` (client_credentials, project
+    `default`, expires 2027-06); the AAP credential `AO - relay-bot`
+    holds its client secret. AO API caveats learned: no delete/publish
+    for workflows, webhook trigger paths are globally unique across
+    projects, workflow names are unique per project. The first broken
+    skeleton workflow (`2ac88dc0-…`, `placeholder` node type) was
+    undeletable via API; the maintainer deleted it in the AO UI.
+
 16. **`aap-2026-12-17`: snapshot of the AAP VM with the EDA DE baked in;
     aap.lab is offline by policy.** On 2026-12-17 the live AAP VM was
     scrubbed for imaging: `/home/aap/aap-install/` deleted (it contained
@@ -222,7 +260,7 @@ Read order for a new agent:
     images are never overwritten) via the **native Daisy workflow**
     (`gcloud compute images export`, ~11 min — Daisy works here despite the
     old hang notes). `config/instances.yaml` points the
-    `aap` VM at `aap-2026-12-17`.
+    `aap` VM at `aap-2026-12-17-v2`.
 
 ## Provision-time machinery (as of this writing)
 
@@ -318,10 +356,11 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
 
 ## Open items (in rough priority order)
 
-1. **Seed the CVE demo content** in `aap-2026-12-17` / `ao-2026-12-10`
-   (workflows: Self-Healing Infrastructure Validation, CVE Demo Reset;
-   AAP: EDA event stream + activation, relay job template, credentials,
-   execution environments; AO: `self-healing-cve` webhook trigger).
+1. **Seed the CVE demo content** in `aap-2026-12-17-v2` / `ao-2026-12-10`
+   (the real CVE finder/gates/patch activities behind the `self-healing-cve`
+   trigger of `Self-Healing Infrastructure Validation` — the skeleton and
+   the whole event path are wired; the remediation itself is not. Also
+   `CVE Demo Reset`, and the validation workflow for attendees).
 2. **Seed `runtime-automation` against the seeded content** (set
    `WF_ID`/`RESET_WF` or hard-code them once seeded; verify the solve
    buttons; remove the "not seeded" notices in modules 05 and 08), and
