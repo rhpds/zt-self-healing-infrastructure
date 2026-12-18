@@ -14,18 +14,22 @@ LOCATION=${LOCATION:-Vancouver}
 ACTIVATION_KEY=${ACTIVATION_KEY:-RHEL10}
 CLIENTS=${CLIENTS:-"web1.lab test1.lab"}
 
-echo "checking the Satellite is usable (hammer + ${ACTIVATION_KEY} activation key)..."
-for i in 1 2; do
+WAIT_TIMEOUT=${WAIT_TIMEOUT:-1800}   # seconds to wait for the Satellite to become usable
+now() { date +%s; }
+end=$(( $(now) + WAIT_TIMEOUT ))
+echo "waiting for the Satellite to answer (hammer + ${ACTIVATION_KEY} activation key)..."
+while true; do
   if timeout 20 hammer -u admin -p "$SAT_PASSWORD" organization list >/dev/null 2>&1 && \
      timeout 20 hammer -u admin -p "$SAT_PASSWORD" activation-key info --name "$ACTIVATION_KEY" --organization "$ORG" >/dev/null 2>&1; then
     echo "satellite is usable"
     break
   fi
-  if [ "$i" = 2 ]; then
-    echo "FATAL: Satellite is not usable yet"
+  if [ "$(now)" -ge "$end" ]; then
+    echo "FATAL: timed out after ${WAIT_TIMEOUT}s waiting for the Satellite"
     exit 1
   fi
-  sleep 5
+  echo "waiting for the satellite... $(date)"
+  sleep 15
 done
 
 # Remote execution wiring (idempotent)
@@ -44,7 +48,19 @@ echo "activation key ${ACTIVATION_KEY} is usable"
 # --- client prep: REX user + drop the stale CDN identity ----------------------
 for CLIENT in $CLIENTS; do
   echo "=== preparing ${CLIENT} (ansible user + CDN identity strip) ==="
-  timeout 15 ssh -n -o BatchMode=yes -o ConnectTimeout=5 root@"${CLIENT}" true 2>/dev/null || { echo "FATAL: ${CLIENT} is not reachable over ssh"; exit 1; }
+  end=$(( $(now) + WAIT_TIMEOUT ))
+  while true; do
+    if timeout 15 ssh -n -o BatchMode=yes -o ConnectTimeout=5 root@"${CLIENT}" true 2>/dev/null; then
+      echo "${CLIENT} is reachable over ssh"
+      break
+    fi
+    if [ "$(now)" -ge "$end" ]; then
+      echo "FATAL: ${CLIENT} not reachable over ssh after ${WAIT_TIMEOUT}s"
+      exit 1
+    fi
+    echo "waiting for ssh on ${CLIENT}... $(date)"
+    sleep 15
+  done
   ssh -n -o BatchMode=yes -o ConnectTimeout=10 root@"${CLIENT}" bash -s <<'PREP_EOF' || { echo "FATAL: client prep failed on ${CLIENT}"; exit 1; }
 set -e
 id ansible >/dev/null 2>&1 || useradd -m -s /bin/bash ansible
