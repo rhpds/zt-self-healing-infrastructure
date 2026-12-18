@@ -208,7 +208,7 @@ virtualmachines:
           vsVZd75sLz+Z
           -----END CERTIFICATE-----
   - name: "test1"
-    image: "rhel-10-1-11-13-25"
+    image: "rhel-10-1-04-15-26"
     bootloader: efi
     register_satellite: false
     memory: "4G"
@@ -226,7 +226,7 @@ virtualmachines:
       prefer_fqdn_over_hostname: true
       manage_etc_hosts: true
   - name: "web1"
-    image: "rhel-10-1-11-13-25"
+    image: "rhel-10-1-04-15-26"
     bootloader: efi
     register_satellite: false
     memory: "4G"
