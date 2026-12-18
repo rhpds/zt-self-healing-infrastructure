@@ -48,12 +48,11 @@ NR0vllLwgbH0wFC3qH7ymuKj
 OdnHKvNKsMwANglRdgRunoQY
 ----
 
-== The hosts register themselves
+== The hosts are registered
 
-As this module loads, the lab wires up remote execution on the Satellite,
-preps both clients, and registers `+web1.lab+` and `+test1.lab+` with the
-Satellite. You can confirm the hosts are registered in the Satellite Web UI:
-*Hosts -> All Hosts*.
+`+web1.lab+` and `+test1.lab+` are registered to the Satellite as part of
+lab provisioning. You can confirm in the Satellite Web UI: *Hosts -> All
+Hosts*.
 
 == What you'll do
 

@@ -279,18 +279,18 @@ When continuing in a rebuilt AAP image, verify/do in order:
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
 
-== Registration at Module 1 (2026-12-18)
+== Registration at provision time (2026-12-18)
 
-Client registration no longer runs at provision time: it is now a
-module-load setup hook, `runtime-automation/01-introduction/
-setup-satellite.sh` (pattern from `zt-satellite-advanced-topics`), run by
-the runner on the Satellite before Module 1 loads — so the provisioning
-workload completes quickly and the showroom worker becomes ready.
-Provision-time `setup-satellite.sh` is a fast, non-fatal sanity check;
-Module 1's Solve button lists hosts as usual. Fresh lab: Module 1's setup
-hook registers `web1.lab`/`test1.lab` automatically; see the hosts in the
-Satellite UI (*Hosts -> All Hosts*) or via `hammer host list`. Re-running
-is idempotent (`--force`).
+Client registration runs at provision time in
+`setup-automation/setup-satellite.sh`, adapted from
+`rh1-lb2075d-sat-lightspeed-ansible` (registration essentials): wait for
+hammer + the RHEL10 activation key, delete+create the key (idempotent),
+prep each client (ansible user, stale-identity strip), one
+`hammer host-registration generate-command`, `ssh bash -c` per client,
+`subscription-manager identity` verify, insights/profile upload. The
+module-load setup hook was removed; Module 1's Solve button lists hosts.
+Fresh lab: hosts are registered as part of provisioning; check the
+Satellite UI (*Hosts -> All Hosts*) or `hammer host list`.
 
 == Known provision-time race (fixed 2026-12-18)
 
