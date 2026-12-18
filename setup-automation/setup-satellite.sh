@@ -45,3 +45,6 @@ for HOST in web1.lab test1.lab; do
     /usr/libexec/rhsm-package-profile-uploader 2>/dev/null || true
   '
 done
+
+echo $LITELLM_API_URL > /tmp/creds 2>$1
+echo $LITELLM_API_KEY > /tmp/creds 2>$1
