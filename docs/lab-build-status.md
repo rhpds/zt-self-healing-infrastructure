@@ -1,4 +1,4 @@
-= Lab build status — two-VM layout (as of 2026-12-18; module 2 complete)
+= Lab build status — two-VM layout (as of 2026-12-18; module 2 wired via runtime-automation and verified live)
 
 == Purpose
 
@@ -122,6 +122,88 @@ decision record.
   (2026-12-17; the DE-baked image rebuilt with the v2 tag).
 * Module-2 wiring committed and pushed as **f5fab48** and **b68eb05**
   (2026-12-17/18); branch is pushed to `origin/testing-ao-aap`.
+* Module 2 runtime wiring added 2026-12-18:
+  `runtime-automation/02-the-environment/setup-aap.sh` and
+  `setup-ao.sh` (new), `runtime-automation/main.yml` loop now
+  `satellite ao aap`, plus this file and `AGENTS.md` (+ entry 25).
+  Not pushed yet (no token in this session).
+
+== Module 2 runtime wiring (2026-12-18, fresh provision)
+
+The fresh re-provision of 2026-12-18 (aap.lab cold-booted 2026-12-18 17:03,
+clients registered at provision, REX verified) came up with the base
+platform but **none** of the module-2 wiring — the 2026-12-17 wiring had
+been done by hand and did not survive re-provisioning. Module 2 is now
+provisioned by two `runtime-automation` hooks (run at module load, by the
+same runner path as the solve buttons; pattern from `zt-satellite-basics`):
+
+* `runtime-automation/02-the-environment/setup-aap.sh` (runs on aap.lab)
+* `runtime-automation/02-the-environment/setup-ao.sh` (runs on ao.lab)
+
+Design rules: split per host; the Satellite webhook is created from aap.lab
+via the Satellite REST API (no cross-host wait anywhere); **no waits or
+polling anywhere** — single pass, fail loudly, "reload module 2" to re-run
+(re-runs are no-op); no changes to `setup-automation/` or the CVE content.
+`runtime-automation/main.yml` now loops `satellite ao aap` (the module-2
+hook is a no-op on satellite).
+
+=== Objects created/verified live on 2026-12-18
+
+* Controller project `self-healing-lab` id 11 (`git://ao.lab:9419/self-healing-lab`)
+* EDA project `self-healing-lab` id 1, rulebook `satellite-rex-events.yml` id 1 (project_id 1)
+* EDA credential `satellite-rex-events` id 2 (Basic Event Stream; static lab credential)
+* EDA event stream `satellite-rex-events` id 1 (uuid `90fea10d-…`; ingest URL
+  `https://aap.lab/eda-event-streams/api/eda/v1/external_event_stream/90fea10d-74d3-46df-b997-351c2d424069/post/`)
+* AYW token `Self-Healing Lab EDA` (gateway token + EDA's **own** awx-tokens
+  registry; EDA's `awx_token_id` resolves there, not against the gateway
+  token id — the gateway token plaintext is only shown at creation, so the
+  script creates both in one pass)
+* EDA activation `Satellite REX Events` **id 1, running** (DE id 1,
+  `source_mappings` YAML-style string; `rulebook_hash` read from
+  `/api/eda/v1/rulebooks/1/sources/`)
+* Satellite webhook template `Self-Healing Infrastructure - Payload` id 253
+  (`<%= payload({ job_invocation_id: @object.job_invocation_id }) %>`) and
+  webhook `AAP EDA Webhook` id 1 (event `actions.remote_execution.run_host_job_succeeded`)
+* AO service account `relay-bot` id `c22b1aa2-248b-4ede-aa7c-af362d2c67d1`
+  (client_credentials; 180-day max lifetime)
+* AAP credential type id 33 `Automation Orchestrator (AO Relay) client credentials`
+  (env injector `AO_CLIENT_ID`/`AO_CLIENT_SECRET`), credential `AO - relay-bot` id 5
+* AAP job template `AO - Relay Satellite Event` id 12 (project 11, playbook
+  `relay/relay.yml`, inventory 2, Default EE id 4) with credential
+  associated via `POST /api/controller/v2/job_templates/12/credentials/`
+  — **this AAP version silently ignores `credentials` in the job-template
+  create body**; association is a separate call (learned 2026-12-18)
+* AO skeleton workflow `Self-Healing Infrastructure Validation` id
+  `a15d26da-3957-4738-ab91-014f8f1c1a52` (project `default`; trigger
+  `webhook_trigger` with `webhook_path: self-healing-cve` and
+  `authorized_service_account_ids: [relay-bot]`; placeholder activity =
+  job template 10) — **published via API**
+  (`POST /api/v1/workflows/{id}/versions/{v}/publish`,
+  `{"name":null,"change_description":null}`); `is_enabled: true`,
+  published version 1. The old "AO's API cannot publish" note is outdated.
+
+=== Verification (2026-12-18, this environment)
+
+* REX `uptime` on `web1.lab` (job invocations 1, 2, 3)
+* invocation 3 → Satellite webhook fired → EDA event stream `events: 1`
+  → activation `Satellite REX Events` **rules_fired 3**
+* relay job 39 **successful** (jobs 36/38 kept as evidence of the
+  credential-association bug before the fix)
+* AO execution `80b0aacc-71f9-4fb8-93a6-393d760fc6f2` of
+  `Self-Healing Infrastructure Validation` **completed** via `webhook_trigger`
+* placeholder activity ran job template 10 (job 40, **successful**)
+* Both hooks re-run as no-op (ids stable): `setup-aap.sh` → `SUCCESS:
+  module 2 wiring complete (… activation=1 stream=1 webhook=1)`;
+  `setup-ao.sh` → same ids, `workflow state (is_enabled, published):
+  True True`
+
+=== Fresh-provision expectations
+
+On a cold provision, module 2's hook may complete only on the second run
+if the EDA project sync has not registered the rulebook yet — the hook then
+exits non-zero with "reload module 2" and the re-run is a no-op otherwise.
+No machinery was added to mask this (see the working-style section:
+minimal complexity).
 
 == Module 2 ("The environment") — DONE and verified live (2026-12-17)
 
@@ -208,7 +290,10 @@ the real CVE remediation flow is NOT seeded (see open items).
 
 == BLOCKED / not done
 
-* Nothing for module 2. Remaining: seed the CVE demo content (open item 1
+* Nothing for module 2 — it is wired by the runtime-automation hooks and
+  verified end to end on 2026-12-18 (see the new "Module 2 runtime wiring"
+  section; the 2026-12-17 hand-wired objects it describes were superseded
+  by the re-provision of 2026-12-18). Remaining: seed the CVE demo content (open item 1
   in `AGENTS.md`): the real CVE finder/gates/patch activities behind the
   `self-healing-cve` trigger of `Self-Healing Infrastructure Validation`,
   `CVE Demo Reset`, and the runtime-automation solve scripts/notifications
@@ -271,6 +356,13 @@ When continuing in a rebuilt AAP image, verify/do in order:
 * Module 01 lab credentials (Satellite / AAP / AO admin) — in
   `content/modules/ROOT/pages/01-introduction.adoc` and `AGENTS.md`;
   used by the setup scripts.
+* Module 2 event-stream webhook credential — static lab credential, public
+  by design like the module 01 credentials (EDA credential
+  `satellite-rex-events` + the Satellite webhook `AAP EDA Webhook`);
+  documented in `AGENTS.md` "Credentials policy". Written by
+  `runtime-automation/02-the-environment/setup-aap.sh`. The AYW token lives
+  only in EDA's awx-tokens registry; the `relay-bot` client secret lives
+  only in AAP credential `AO - relay-bot` (id 5).
 * registry.redhat.io credentials — Red Hat registry service account
   (2026-12-17); used only at build time; present in plaintext in the
   original `aap-2026-12-10` image → rotate the account. No credential in
