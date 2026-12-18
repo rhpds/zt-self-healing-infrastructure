@@ -497,8 +497,15 @@ the reference labs.
     credential-association bug) → AO execution `80b0aacc` of
     `Self-Healing Infrastructure Validation` **completed** via
     `webhook_trigger` → placeholder job template 10 run (job 40,
-    successful). Re-running both hooks is a no-op (ids stable:
-    rulebook 1, activation 1, stream 1, webhook 1, wf a15d26da-…).
+    successful). Re-running both hooks is a no-op *on an intact wiring*
+    (verified ~17:35Z: rulebook 1, activation 1, stream 1, webhook 1).
+    **The wiring was re-applied 2026-12-18 18:45Z with the relay job
+    template missing; re-running `setup-ao.sh` at ~19:05Z re-created it
+    (job template 12, credential id 5 re-associated, workflow `e30a8ec4-…`
+    untouched). Re-verified end to end 19:09Z: REX invocation 2 → activation
+    rules_fired 2 → relay job 36 successful → AO execution `96f248b6-…`
+    completed → job 38 (job template 10) successful. See
+    `docs/lab-build-status.md` "Current live state".**
     Out of scope (unchanged): the CVE remediation content (open item 1),
     modules 03–08 solve buttons beyond the module-2 wiring.
 

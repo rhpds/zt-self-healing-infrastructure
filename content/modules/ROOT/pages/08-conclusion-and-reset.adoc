@@ -36,7 +36,7 @@ A green reset means the lab is ready for the next person.
 |Symptom |What to check
 
 |No AO run after a REX job
-|The AAP activation's rules-fired count (Automation Decisions -> Activations). If it did not increment, the webhook did not arrive; check Satellite -> Administer -> Settings -> Webhooks.
+|The AAP activation's rules-fired count (Automation Decisions -> Rulebook Activations). If it did not increment, the webhook did not arrive; check Satellite -> Administer -> Settings -> Webhooks.
 
 |The relay job failed
 |The `AO - Relay Satellite Event` job in AAP Jobs view. Its output points at the AO ingest endpoint; a 401 means the AO service account credential, a 404 means the webhook path.

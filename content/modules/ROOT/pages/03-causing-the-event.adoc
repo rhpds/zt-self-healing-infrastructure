@@ -37,4 +37,4 @@ the `self-healing-cve` webhook path.
 
 You don't need to wait for the next module to see it move. Give it about ten
 seconds, then open the AAP Web UI and check `Automation Decisions ->
-Activations`: the activation's rules-fired count increases by one.
+Rulebook Activations`: the activation's rules-fired count increases by one.

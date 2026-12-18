@@ -1,4 +1,4 @@
-= Lab build status — two-VM layout (as of 2026-12-18; module 2 wired via runtime-automation and verified live)
+= Lab build status — two-VM layout (as of 2026-12-18 19:10Z; module 2 wiring re-applied 18:45Z, recovered and re-verified 19:05–19:09Z — see "Current live state")
 
 == Purpose
 
@@ -120,13 +120,11 @@ decision record.
   yet).
 * `config/instances.yaml` now points the `aap` VM at `aap-2026-12-17-v2`
   (2026-12-17; the DE-baked image rebuilt with the v2 tag).
-* Module-2 wiring committed and pushed as **f5fab48** and **b68eb05**
-  (2026-12-17/18); branch is pushed to `origin/testing-ao-aap`.
-* Module 2 runtime wiring added 2026-12-18:
-  `runtime-automation/02-the-environment/setup-aap.sh` and
+* Module-2 wiring committed and pushed as **66a11d5** (2026-12-18, squash of
+  the earlier f5fab48/b68eb05); tip of `origin/testing-ao-aap`. The commit
+  includes `runtime-automation/02-the-environment/setup-aap.sh` and
   `setup-ao.sh` (new), `runtime-automation/main.yml` loop now
   `satellite ao aap`, plus this file and `AGENTS.md` (+ entry 25).
-  Not pushed yet (no token in this session).
 
 == Module 2 runtime wiring (2026-12-18, fresh provision)
 
@@ -174,7 +172,8 @@ hook is a no-op on satellite).
   — **this AAP version silently ignores `credentials` in the job-template
   create body**; association is a separate call (learned 2026-12-18)
 * AO skeleton workflow `Self-Healing Infrastructure Validation` id
-  `a15d26da-3957-4738-ab91-014f8f1c1a52` (project `default`; trigger
+  `e30a8ec4-7866-40bd-b91a-8e2ef4e237fa` (re-created 2026-12-18 18:45Z;
+  superseded the 17:03 provision's `a15d26da-…`) (project `default`; trigger
   `webhook_trigger` with `webhook_path: self-healing-cve` and
   `authorized_service_account_ids: [relay-bot]`; placeholder activity =
   job template 10) — **published via API**
@@ -192,10 +191,41 @@ hook is a no-op on satellite).
 * AO execution `80b0aacc-71f9-4fb8-93a6-393d760fc6f2` of
   `Self-Healing Infrastructure Validation` **completed** via `webhook_trigger`
 * placeholder activity ran job template 10 (job 40, **successful**)
-* Both hooks re-run as no-op (ids stable): `setup-aap.sh` → `SUCCESS:
-  module 2 wiring complete (… activation=1 stream=1 webhook=1)`;
-  `setup-ao.sh` → same ids, `workflow state (is_enabled, published):
-  True True`
+* Both hooks re-run as no-op (verified ~17:35Z on the 17:03 provision):
+  `setup-aap.sh` → `SUCCESS: module 2 wiring complete (… activation=1 stream=1
+  webhook=1)`; `setup-ao.sh` → same ids, `workflow state (is_enabled,
+  published): True True`. **This did NOT hold for the 18:45Z re-wiring —
+  see "Current live state" below.**
+
+=== Current live state (2026-12-18 ~19:00Z, after the 18:45Z re-wiring) — NOT re-verified
+
+The module-2 wiring was re-applied at 18:45Z today (likely a module reload at
+18:10–18:45; commit 66a11d5 landed 18:10Z). Observed afterwards:
+
+* Satellite webhook `AAP EDA Webhook` (id 1) re-created 18:45:36Z; target now
+  `…/external_event_stream/8a5bef94-334b-459f-9559-69ee280f2245/post/`
+  (event stream uuid changed from `90fea10d-…` to `8a5bef94-…`).
+* AO skeleton workflow re-created and published 18:45:29Z (id
+  `e30a8ec4-7866-40bd-b91a-8e2ef4e237fa`; authorized service account
+  `7539f5d5-3189-41a5-8ed5-7f6af7eab837`). Zero executions since.
+* **AAP job template `AO - Relay Satellite Event` is MISSING** (only JT 10
+  `ao-integration-demo` and JT 6 `Demo Job Template` exist). The activation's
+  `run_job_template` action targets it by name, so the event loop is broken
+  until it is re-created. The hook looks up the JT by name and re-creates it,
+  so reloading module 2 should restore it; the Satellite webhook, EDA stream,
+  activation, credential type 33 and credential `AO - relay-bot` (id 5) are
+  all present.
+* 0 jobs in AAP; rules-fired counter on the activation unknown/unverified.
+
+Recovery applied 2026-12-18 ~19:05Z: `runtime-automation/02-the-environment/
+setup-ao.sh` re-ran cleanly and re-created the relay job template
+(`AO - Relay Satellite Event` id 12, credential `AO - relay-bot` id 5
+associated via the `/credentials/` subresource; pre-existing SA/credential/
+workflow untouched, no new pair minted). Verified end to end at 2026-12-18
+19:09Z: REX `uptime` on web1.lab (job invocation 2) → Satellite webhook →
+EDA activation `rules_fired 2` → relay job 36 **successful** → AO execution
+`96f248b6-8d1a-4f31-9e33-f7cfc6aa151a` **completed** via `webhook_trigger`
+→ placeholder job template 10 run (job 38, **successful**).
 
 === Fresh-provision expectations
 

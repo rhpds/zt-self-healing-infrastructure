@@ -22,8 +22,8 @@ The workflow now applies the exact same transaction to `+web1.lab+`:
 
 [arabic]
 . **Patch production web1.lab** - the same RPMs, audited the same way,
-. **Verify production web1.lab** - the NVRAs, the `dnf updateinfo` list, the
-   smoke test, and confirmation that the CVE no longer applies,
+. **Verify production web1.lab** - the NVRAs, the smoke test, and
+   confirmation that the CVE no longer applies,
 . **Run summary** - the CVE, erratum, packages, every AAP job URL, and the
    brief sources used at both gates.
 

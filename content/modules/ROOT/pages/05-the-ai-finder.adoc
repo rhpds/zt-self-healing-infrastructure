@@ -20,8 +20,8 @@ exact RPMs to install - not "update everything", but precisely the builds the
 CVE requires. The CVE you see depends on what Satellite reports; with the
 two seeded packages it is one of:
 
-* `+RHSA-2026:88455+` - Critical: ca-certificates
-* `+RHSA-2026:90449+` - Important: libbrotli
+* `+CVE-2026-114406+` - Critical: ca-certificates
+* `+CVE-2026-111497+` - Important: libbrotli
 
 === The AI advisor
 

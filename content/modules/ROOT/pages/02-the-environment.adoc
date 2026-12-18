@@ -25,18 +25,13 @@ in Satellite, under the Packages tab, or from a terminal:
 rpm -q ca-certificates libbrotli
 ----
 
-[source,bash]
-----
-dnf updateinfo list installed --security
-----
-
 === Satellite vulnerability data
 
 Open *Hosts -> web1.lab -> Vulnerability* in Satellite. The two seeded
-packages are reported with their available errata, and Satellite can fix them:
+packages are reported with their applicable CVEs, and Satellite can fix them:
 
-* `+RHSA-2026:88455+` - Critical: ca-certificates security update
-* `+RHSA-2026:90449+` - Important: libbrotli security update
+* `+CVE-2026-114406+` - Critical: ca-certificates
+* `+CVE-2026-111497+` - Important: libbrotli
 
 The Satellite is wired to the on-premises Red Hat Lightspeed vulnerability
 service, so these appear as fixable CVEs.
@@ -48,9 +43,9 @@ calls is already configured: `AAP EDA Webhook`, pointed at the
 `Satellite REX Events` EDA activation.
 
 You can see the activation in the AAP Web UI under `Automation Decisions ->
-Activations`. It fires when a REX job succeeds on `+web1.lab+`, and hands the
-event to the relay job template `AO - Relay Satellite Event`, which calls
-Automation Orchestrator.
+Rulebook Activations`. It fires when a REX job succeeds on `+web1.lab+`, and
+hands the event to the relay job template `AO - Relay Satellite Event`, which
+calls Automation Orchestrator.
 
 === Automation Orchestrator
 
@@ -58,9 +53,7 @@ Automation Orchestrator.
 from the previous module.
 
 Open the *Workflows* page. The one you want is **Self-Healing Infrastructure
-Validation**. Its trigger path is `self-healing-cve`; `CVE Pre-Production
-Validation` (marked as the demo original) is the pre-production variant and is
-not used in this lab.
+Validation**. Its trigger path is `self-healing-cve`.
 
 The workflow:
 

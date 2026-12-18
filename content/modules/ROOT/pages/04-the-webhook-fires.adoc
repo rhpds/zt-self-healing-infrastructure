@@ -12,9 +12,9 @@ template posts the event payload to Automation Orchestrator.
 
 === See it in Event-Driven Ansible
 
-In the AAP Web UI, open *Automation Decisions -> Activations* and select
-**Satellite REX Events** (the `CVE Pre-Prod Validation` activation). The
-*Rules fired* counter increments each time the webhook arrives.
+In the AAP Web UI, open *Automation Decisions -> Rulebook Activations* and
+select **Satellite REX Events**. The *Rules fired* counter increments each
+time the webhook arrives.
 
 === See it in Automation Orchestrator
 
