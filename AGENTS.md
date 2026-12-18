@@ -200,6 +200,23 @@ Read order for a new agent:
     `organization_id` in the POST body; `organization` is rejected. See
     `docs/lab-build-status.md`. (Superseded by entry 16 — the 2026-12-17
     image bakes the DE.)
+18. **Provision-time race between clients and the Satellite caused
+    registration to fail (`Couldn't find activation key 'RHEL10' (HTTP error
+    code 404: Not Found)`); the client setup scripts now wait and retry.**
+    Fresh provisions run all VMs' setup scripts concurrently; the RHEL 10
+    clients booted and called the satellite before the Satellite could serve
+    the activation key (Satellite services take several minutes to come up),
+    while `setup-satellite.sh`'s hammer calls were all `|| true`, so a
+    not-yet-ready Satellite was silently treated as done. Fix:
+    `setup-satellite.sh` now blocks until hammer answers **and** the RHEL10
+    key is readable (verifying it exists, exit 1 otherwise); `setup-web1.sh`
+    and `setup-test1.sh` wait up to 30 minutes for the key over ssh and
+    retry the registration (5 attempts, 30 s backoff), then verify with
+    `subscription-manager identity`. No change to host registration
+    semantics — this only makes provisioning wait for the dependency it
+    always had. Note: the client scripts were updated but NOT re-run on the
+    live lab; the live clients were registered before this change.
+
 17. **Module 2 ("The environment") is wired and verified end to end.**
     `Satellite REX Events` EDA activation (id 1) matches
     `actions.remote_execution.run_host_job_succeeded`; job template

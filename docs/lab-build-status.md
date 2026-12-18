@@ -277,6 +277,19 @@ When continuing in a rebuilt AAP image, verify/do in order:
   `auth.json` (required by the receptor bind mount). Never in git.
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
+
+== Known provision-time race (fixed 2026-12-18)
+
+Fresh provisions ran the client setup concurrently with the Satellite's own
+startup; clients registered before the Satellite could serve the `RHEL10`
+activation key and failed with `Couldn't find activation key 'RHEL10'
+(HTTP error code 404: Not Found)`. `setup-satellite.sh` now waits for
+hammer + the key and verifies it; `setup-web1.sh` / `setup-test1.sh` wait
+up to 30 minutes for the key over ssh and retry registration 5×, then
+verify with `subscription-manager identity`. The live clients were
+registered before the fix and are unaffected. To re-run clients on a lab:
+re-run `setup-web1.sh` and `setup-test1.sh` (idempotent; strips identity
+and re-registers).
 * AO `relay-bot` client secret — only in the AAP credential `AO - relay-bot`
   (id 5, credential type 33), never in git; the EDA activation authenticates
   to the controller with the EDA awx token `Self-Healing Lab EDA` (id 1,
