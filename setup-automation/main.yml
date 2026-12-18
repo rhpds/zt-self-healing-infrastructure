@@ -52,13 +52,6 @@
       dest: "/tmp/setup-scripts/setup-{{ config_host }}.sh"
     register: r_result
 
-  - name: Copy shared client setup script to the Satellite
-    when: inventory_hostname == 'satellite'
-    copy:
-      src: "./setup-client.sh"
-      dest: "/tmp/setup-scripts/setup-client.sh"
-      mode: '0755'
-
   - name: Execute setup-host.sh if it exists
     when: r_script_test.stat.exists
     shell: "sh -x /tmp/setup-scripts/setup-{{ config_host }}.sh > /tmp/setup-scripts/setup-{{ config_host }}.log 2>&1"
