@@ -3,7 +3,7 @@
 Read this file before making changes. It captures the state of the lab, the
 decisions that led here, and the exceptions that will surprise you if you
 discover them yourself. It is a decision record, not a verbatim transcript.
-Last updated: 2026-12-17. Branch: `testing-ao-aap`.
+Last updated: 2026-12-18. Branch: `testing-ao-aap`.
 
 ## What this repository is
 
@@ -365,14 +365,8 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
    `WF_ID`/`RESET_WF` or hard-code them once seeded; verify the solve
    buttons; remove the "not seeded" notices in modules 05 and 08), and
    confirm the modules and tabs match the two-VM layout end to end.
-3. **Wire module 2 (EDA side).** The EDA Decision Environment is done
-   (entry 15): `de-supported-rhel9` pulled and registered 2026-12-17.
-   Then: EDA rulebook/activation `Satellite REX Events`, AO service
-   account for the relay, `AO - Relay Satellite Event` job template,
-   Satellite webhook → EDA, AO skeleton `Self-Healing Infrastructure
-   Validation` (`self-healing-cve` trigger), end-to-end REX smoke test.
-4. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
+3. **Decide the AO→AAP credential strategy long-term** — basic auth in AO
    vs. AAP personal access tokens with documented expiry handling.
-5. **Rotate the GitHub token** used for this session's pushes (it leaked in
+4. **Rotate the GitHub token** used for this session's pushes (it leaked in
    plaintext); scrub any lingering references if tooling rewrites are ever
    undertaken.

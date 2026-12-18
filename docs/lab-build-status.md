@@ -1,4 +1,4 @@
-= Lab build status — two-VM layout (as of 2026-12-17)
+= Lab build status — two-VM layout (as of 2026-12-18; module 2 complete)
 
 == Purpose
 
@@ -107,13 +107,20 @@ decision record.
   `generate-command` over ssh, insights upload); `main.yml` loop now
   includes `web1` and `test1`.
 * `setup-satellite.sh`: retired-deployment hosts pins removed.
-* `setup-aap.sh`: deletes jobs/project updates at provision.
+* `setup-aap.sh`: deletes jobs/project updates at provision; sets
+  `CONTROLLER_URL` in the EDA settings.yaml + restarts the EDA stack.
+* `setup-ao.sh`: AO->AAP integration fix + seeds the `self-healing-lab`
+  bare repo served by `lab-seed-git-daemon.service` on port 9419.
+* `rulebooks/satellite-rex-events.yml` + `relay/relay.yml`: the EDA
+  rulebook and the relay playbook (provisioned into the ao.lab seed).
 * Modules 01–02 describe the two-VM layout; `docs/image.md` deleted;
   module 05/08 solve scripts repointed at `https://ao.lab` with the static
   module-1 AO credential; `WF_ID`/`RESET_WF` unset by default (not seeded
   yet).
 * `config/instances.yaml` now points the `aap` VM at `aap-2026-12-17-v2`
   (2026-12-17; the DE-baked image rebuilt with the v2 tag).
+* Module-2 wiring committed and pushed as **f5fab48** and **b68eb05**
+  (2026-12-17/18); branch is pushed to `origin/testing-ao-aap`.
 
 == Module 2 ("The environment") — DONE and verified live (2026-12-17)
 
@@ -201,8 +208,15 @@ the real CVE remediation flow is NOT seeded (see open items).
 == BLOCKED / not done
 
 * Nothing for module 2. Remaining: seed the CVE demo content (open item 1
-  in `AGENTS.md`): `run_job_template`-launched CVE validator workflows,
-  EDA activation already in place, relay + webhook proven.
+  in `AGENTS.md`): the real CVE finder/gates/patch activities behind the
+  `self-healing-cve` trigger of `Self-Healing Infrastructure Validation`,
+  `CVE Demo Reset`, and the runtime-automation solve scripts/notifications
+  for modules 05–08. The event path itself is proven; only the remediation
+  logic is missing.
+* Historical noise in the AAP jobs view: failed relay jobs 62/63 (AO webhook
+  trigger did not exist until the skeleton workflow was published), and
+  jobs 62–65 include the live-verification runs. Deleting jobs is safe but
+  has not been done (kept as evidence).
 
 == Remaining work for module 2 ("The environment")
 
@@ -263,6 +277,10 @@ When continuing in a rebuilt AAP image, verify/do in order:
   `auth.json` (required by the receptor bind mount). Never in git.
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
+* AO `relay-bot` client secret — only in the AAP credential `AO - relay-bot`
+  (id 5, credential type 33), never in git; the EDA activation authenticates
+  to the controller with the EDA awx token `Self-Healing Lab EDA` (id 1,
+  gateway token scope `write`, 1-year expiry).
 
 == Known rough edges
 
