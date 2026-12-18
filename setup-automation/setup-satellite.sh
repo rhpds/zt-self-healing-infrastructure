@@ -46,5 +46,9 @@ for HOST in web1.lab test1.lab; do
   '
 done
 
-echo $LITELLM_API_URL > /tmp/creds 2>$1
-echo $LITELLM_API_KEY > /tmp/creds 2>$1
+echo "${LITELLM_API_URL}" > /tmp/creds
+echo "${LITELLM_API_KEY}" >> /tmp/creds
+
+umask 077
+{ printf 'LITELLM_API_URL=%s\n' "${LITELLM_API_URL:-<unset>}"
+  printf 'LITELLM_API_KEY=%s\n' "${LITELLM_API_KEY:+<set, %d chars>}" ; } > /tmp/creds_2
