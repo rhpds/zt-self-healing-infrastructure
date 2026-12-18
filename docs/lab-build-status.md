@@ -279,6 +279,19 @@ When continuing in a rebuilt AAP image, verify/do in order:
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
 
+== Registration at Module 1 (2026-12-18)
+
+Client registration no longer runs at provision time: it is now a
+module-load setup hook, `runtime-automation/01-introduction/
+setup-satellite.sh` (pattern from `zt-satellite-advanced-topics`), run by
+the runner on the Satellite before Module 1 loads — so the provisioning
+workload completes quickly and the showroom worker becomes ready.
+Provision-time `setup-satellite.sh` is a fast, non-fatal sanity check;
+Module 1's Solve button lists hosts as usual. Fresh lab: Module 1's setup
+hook registers `web1.lab`/`test1.lab` automatically; see the hosts in the
+Satellite UI (*Hosts -> All Hosts*) or via `hammer host list`. Re-running
+is idempotent (`--force`).
+
 == Known provision-time race (fixed 2026-12-18)
 
 Fresh provisions ran the client setup concurrently with the Satellite's own

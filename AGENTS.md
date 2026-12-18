@@ -231,14 +231,15 @@ to the inventory; per-host `setup-<host>.sh` runs as root on the target VM
 via the bastion ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD`
 env; SSH; `become: true`; output to `/tmp/setup-scripts/setup-<host>.log`).
 
-- `setup-satellite.sh` — waits for the Satellite to be usable (hammer
-  answers, RHEL10 activation key readable), sets REX settings, ensures the
-  key, preps each client over ssh (ansible user, stale-identity strip),
-  then generates the registration command once with hammer and runs it on
-  each client over ssh (5 retries, verify via
-  `subscription-manager identity`), triggers insights/profile uploads.
-  Model: `rh1-lb2075c-sat-lightspeed` (entry 20). No route pinning or
-  hosts-file setup remains.
+- `setup-satellite.sh` — non-fatal fast provision-time sanity check only
+  (no client ssh, no registration, no waiting; always exits 0). Client
+  registration happens at module load: `runtime-automation/01-introduction/
+  setup-satellite.sh` (module-load setup hook, entry 21) runs the full
+  flow on the Satellite — bounded hammer check, REX settings, RHEL10
+  activation key ensure+verify, client prep (ansible user, CDN identity
+  strip), one `hammer host-registration generate-command`, register both
+  clients, `subscription-manager identity` verify, insights/profile
+  upload, then prints `hammer host list`. (Entries 20/21.)
 - `setup-ao.sh` — waits for AO + AAP; allowlists `aap.lab` in the quadlets;
   recreates the API/worker containers only if the running pod lacks the env;
   logs into AO (`https://ao.lab/api/v1/auth/login`, static module-1 AO
@@ -395,6 +396,24 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
     redundant copies. Verified live 2026-12-18 by running the orchestration
     on satellite.lab against a no-op stub of `setup-client.sh` (both clients
     reached and driven over ssh; clients untouched).
+
+21. **Client registration moved from provision time to a per-module setup
+    hook that runs before Module 1 loads.** The provisioning workload
+    appeared hung because the Satellite registration ran inside it (the
+    showroom worker waits for the workload, so the pod never became
+    ready). Registration now lives in
+    `runtime-automation/01-introduction/setup-satellite.sh`, a setup
+    script the runner executes on `satellite.lab` before Module 1 loads
+    (same pattern as `zt-satellite-advanced-topics`'
+    `runtime-automation/<module>/setup-*.sh`): bounded hammer check, REX
+    settings, RHEL10 activation key ensure+verify, client prep, one
+    `hammer host-registration generate-command`, both clients registered,
+    `subscription-manager identity` verify, insights/profile upload,
+    ending with `hammer host list`. Module 1's Solve button is back to
+    listing hosts. Provision-time `setup-satellite.sh` is a non-fatal,
+    fast sanity check (no client ssh, no registration, no waiting). The
+    module page notes the hosts register themselves. Idempotent
+    (`--force`); safe to re-run on module reload.
 
 20. **Client registration simplified to the `rh1-lb2075c-sat-lightspeed`
     model.** The entry-19 design staged `setup-client.sh` onto the
