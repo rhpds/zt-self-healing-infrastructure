@@ -8,7 +8,7 @@ platform in the same shape as `zt-satellite-iss`.
 
 Five virtual machines on one network:
 
-* `satellite.lab` - Red Hat Satellite (preseeded with the demo CVE, `+web1.lab+` and `+test1.lab+` registered, remote execution wired to `+ansible+` with sudo)
+* `satellite.lab` - Red Hat Satellite (preseeded with the demo CVE, `+web1.lab+` and `+test1.lab+` registered, remote execution wired to `+root+`)
 * `aap.lab` - Ansible Automation Platform 2.7 containerized on Podman (RHEL 10.1) — gateway, controller, hub, EDA, metrics
 * `ao.lab` - Automation Orchestrator containerized on Podman (RHEL 10.1) — AO 2026.8 control plane
 * `web1.lab` - the production RHEL 10 host
