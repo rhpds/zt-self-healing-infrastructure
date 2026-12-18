@@ -3,9 +3,7 @@
 Read this file before making changes. It captures the state of the lab, the
 decisions that led here, and the exceptions that will surprise you if you
 discover them yourself. It is a decision record, not a verbatim transcript.
-Last updated: 2026-12-18. Branch: `testing-ao-aap`.
-
-## What this repository is
+Last updated: 2026-12-## What this repository is
 
 Antora-based lab content for the "Self-Healing Infrastructure" ZeroTouch /
 showroom lab. The lab demos a closed loop: Satellite REX job on `web1.lab`
@@ -224,21 +222,178 @@ Read order for a new agent:
     old hang notes). `config/instances.yaml` points the
     `aap` VM at `aap-2026-12-17-v2`.
 
+17. **Module 2 ("The environment") is wired and verified end to end.**
+    `Satellite REX Events` EDA activation (id 1) matches
+    `actions.remote_execution.run_host_job_succeeded`; job template
+    `AO - Relay Satellite Event` (id 12, playbook `relay/relay.yml`,
+    credential `AO - relay-bot`) mints a short-lived AO token via
+    `client_credentials` and POSTs the event payload to AO's
+    `self-healing-cve` webhook; the skeleton
+    `Self-Healing Infrastructure Validation` workflow (id `524e5a6b-…`,
+    published in the AO UI by the maintainer — AO's API cannot publish)
+    runs job template 10 as its placeholder activity. Verified live
+    2026-12-17: REX `uptime` → rule fired → relay job 64 successful →
+    AO execution `ba059c5e` completed. Three provision-time lessons from
+    the build, all now in `setup-ao.sh`/`setup-aap.sh`:
+    (a) the EDA images ship `CONTROLLER_URL=default_controller_url`;
+    every activation with controller actions fails at startup with
+    `Terminating: Invalid controller url` until `CONTROLLER_URL` is set in
+    `/home/aap/aap/eda/etc/settings.yaml` (before the `...` YAML
+    document-end marker) and the EDA stack (daphne first — it serves the
+    rulebook websocket — then api/web/workers) is restarted;
+    (b) AAP/EDA project-sync EEs cannot see the host filesystem and
+    cannot reach this VM (slirp host access broken by the `s0:c100,c200`
+    MCS label on EE spawns), so the rulebook/relay content is cloned from
+    a git daemon on **ao.lab** (port 9419, systemd unit
+    `lab-seed-git-daemon.service`, content embedded in `setup-ao.sh` and
+    kept byte-identical to `rulebooks/` and `relay/`);
+    (c) the Satellite's default webhook payload template crashes on this
+    Satellite (`Safemode::NoMethodError: undefined method '#id' for
+    Actions::RemoteExecution::RunHostJob::Jail`); the lab uses the custom
+    `Self-Healing Infrastructure - Payload` webhook template (id 253:
+    `webhook id`, `event_name`, `job_invocation_id`).
+    The AO service account is `relay-bot` (client_credentials, project
+    `default`, expires 2027-06); the AAP credential `AO - relay-bot`
+    holds its client secret. AO API caveats learned: no delete/publish
+    for workflows, webhook trigger paths are globally unique across
+    projects, workflow names are unique per project. The first broken
+    skeleton workflow (`2ac88dc0-…`, `placeholder` node type) was
+    undeletable via API; the maintainer deleted it in the AO UI.
+
+
+18. **Provision-time race between clients and the Satellite caused
+    registration to fail (`Couldn't find activation key 'RHEL10' (HTTP error
+    code 404: Not Found)`); the client setup scripts now wait and retry.**
+    Fresh provisions run all VMs' setup scripts concurrently; the RHEL 10
+    clients booted and called the satellite before the Satellite could serve
+    the activation key (Satellite services take several minutes to come up),
+    while `setup-satellite.sh`'s hammer calls were all `|| true`, so a
+    not-yet-ready Satellite was silently treated as done. Fix (v1):
+    `setup-satellite.sh` now blocks until hammer answers **and** the RHEL10
+    key is readable (verifying it exists, exit 1 otherwise), and the client
+    scripts wait for the key over ssh and retry registration
+    (5 attempts, 30 s backoff), then verify with
+    `subscription-manager identity`. That still raced at provision time
+    (client scripts ran concurrently with the Satellite's own startup), so
+    the flow was redesigned (see entry 19): the Satellite SSHes into the
+    clients and runs their setup script itself. Note: the client scripts
+    were updated but NOT re-run on the live lab; the live clients were
+    registered before this change.
+
+19. **Client setup is driven from the Satellite (satellite-orchestrates).**
+    Fresh provisions left web1/test1 unregistered when the client-side flow
+    raced the Satellite (see entry 18). Now: `setup-satellite.sh` waits for
+    hammer + the RHEL10 key, sets REX settings, verifies the key, then for
+    each client (`web1.lab`, `test1.lab`) waits for root ssh, copies the
+    staged `/tmp/setup-scripts/setup-client.sh` onto the client, and runs
+    it there (log: `/tmp/setup-scripts/setup-<short>.log` on the client);
+    any failure aborts the Satellite prep loudly. The client logic (ansible
+    user, stale-identity strip, wait-for-key + retried registration +
+    `subscription-manager identity` verify, insights/profile upload) lives
+    in the single parameterized `setup-automation/setup-client.sh` (run it
+    anytime by hand: `sh setup-client.sh web1`). `web1`/`test1` were removed
+    from the `main.yml` provisioning loop; the play now only provisions
+    `satellite`, `ao`, `aap`, and additionally stages `setup-client.sh` on
+    the satellite. `setup-web1.sh`/`setup-test1.sh` were deleted as
+    redundant copies. Verified live 2026-12-18 by running the orchestration
+    on satellite.lab against a no-op stub of `setup-client.sh` (both clients
+    reached and driven over ssh; clients untouched).
+
+20. **Client registration simplified to the `rh1-lb2075c-sat-lightspeed`
+    model.** The entry-19 design staged `setup-client.sh` onto the
+    Satellite and SSHed it onto each client; that worked but it duplicated
+    machinery. The lab now matches the reference
+    (`rhpds/rh1-lb2075c-sat-lightspeed/setup-automation/setup-satellite.sh`):
+    `hammer host-registration generate-command` is called ONCE on the
+    Satellite and the same command is run on each client over ssh as
+    `bash -c "$SAT_HOST_REGISTRATION_SCRIPT"`, per client prep (ansible
+    user, stale-identity strip) before it, registration retry with
+    `subscription-manager identity` verification after it.
+    `setup-client.sh` and the per-client `setup-web1.sh`/`setup-test1.sh`
+    are gone; `main.yml` provisions only `satellite`, `ao`, `aap` and no
+    longer stages any client script. The Satellite readiness gates and the
+    RHEL10-key verification are unchanged. Not re-run on the live lab
+    (its clients are registered); verified on a no-op run with
+    `CLIENTS=""` (readiness, key verification, registration-command
+    generation all pass; the client-touching part needs a re-provision).
+
+21. **Client registration moved from provision time to a per-module setup
+    hook that runs before Module 1 loads.** The provisioning workload
+    appeared hung because the Satellite registration ran inside it (the
+    showroom worker waits for the workload, so the pod never became
+    ready). Registration now lives in
+    `runtime-automation/01-introduction/setup-satellite.sh`, a setup
+    script the runner executes on `satellite.lab` before Module 1 loads
+    (same pattern as `zt-satellite-advanced-topics`'
+    `runtime-automation/<module>/setup-*.sh`): bounded hammer check, REX
+    settings, RHEL10 activation key ensure+verify, client prep, one
+    `hammer host-registration generate-command`, both clients registered,
+    `subscription-manager identity` verify, insights/profile upload,
+    ending with `hammer host list`. Module 1's Solve button is back to
+    listing hosts. Provision-time `setup-satellite.sh` is a non-fatal,
+    fast sanity check (no client ssh, no registration, no waiting). The
+    module page notes the hosts register themselves. Idempotent
+    (`--force`); safe to re-run on module reload.
+
+22. **Client registration back at provision time, adapted from
+    `rh1-lb2075d-sat-lightspeed-ansible`'s setup-satellite.sh (registration
+    essentials).** The module-load setup hook proved wrong for this job —
+    a Module 1 setup hook waiting for the Satellite blocked nothing
+    productively and the provision still appeared hung; the registration
+    belongs in provision like the reference lab. `setup-automation/
+    setup-satellite.sh` now mirrors the reference: wait for hammer + the
+    RHEL10 activation key, REX settings, delete+create the key (idempotent
+    re-provisioning), prep each client (ansible user, stale-identity
+    strip), one `hammer host-registration generate-command`,
+    `ssh bash -c` to each client, `subscription-manager identity` verify,
+    insights/profile upload. The runtime-automation/01-introduction
+    setup hook was removed and the module page now says the hosts are
+    registered at provision time. The reference's destructive reset lines
+    (unregister Satellite from itself, webhook/cvemap/playbook seeding)
+    are NOT carried over — they belong to that lab's module 3, not this
+    one. Note: entry 21 is superseded by this; entry 20 (reference model)
+    remains the basis for hammer invocation style.
+
+23. **Provision-time registration streamlined again (`9e4c0e2`) to the
+    bare reference form.** The entry-22 script — readiness wait, REX
+    settings, delete+create of the RHEL10 key, client prep (ansible
+    user, stale-identity strip), registration verification, insights and
+    profile upload — was replaced by the minimal shape of
+    `rh1-lb2075d-sat-lightspeed-ansible`: bare `hammer activation-key
+    create`, one `hammer host-registration generate-command`,
+    `ssh bash -c` to web1.lab and test1.lab, nothing else. Direct
+    consequences if a fresh provision runs it as-is:
+    (a) no hammer readiness gate — a Satellite still booting yields an
+    empty/failed command and clients come up silently unregistered;
+    (b) no identity strip — the stock RHEL 10.1 clients ship an expired
+    CDN/RHSM identity, which makes `subscription-manager register` fail;
+    (c) no insights/profile upload — Satellite's vulnerability/errata
+    views (RHSA-2026:88455/90449 and the CVE demo story) stay empty;
+    (d) the key create line errors non-fatally on re-provision where the
+    RHEL10 key already exists (no `set -e`);
+    (e) no `subscription-manager identity` check, so a failed
+    registration is invisible until someone looks.
+    If a fresh provision comes up unregistered, these are the first
+    places to look; restoring wait + strip + verify + insights upload is
+    a short change on top of the reference shape. Docs must not claim
+    more safety than the script currently has.
+
 ## Provision-time machinery (as of this writing)
 
-`setup-automation/main.yml` adds `satellite`, `ao`, `aap`, `web1`, `test1`
+`setup-automation/main.yml` adds `satellite`, `ao`, `aap`
 to the inventory; per-host `setup-<host>.sh` runs as root on the target VM
 via the bastion ansible-runner API (`BASTION_HOST/PORT/USER/PASSWORD`
 env; SSH; `become: true`; output to `/tmp/setup-scripts/setup-<host>.log`).
 
-- `setup-satellite.sh` — provision-time. Waits for hammer + the RHEL10
-  activation key (30 min deadline, per-call timeouts), REX settings,
-  delete+create the key, prep each client over ssh (ansible user, CDN
-  identity strip), generate the registration command once with hammer and
-  run it on each client over ssh (`bash -c`), verify with
-  `subscription-manager identity`, trigger insights/profile uploads.
-  Adapted from `rh1-lb2075d-sat-lightspeed-ansible` (entry 22). No route
-  pinning or hosts-file setup remains.
+- `setup-satellite.sh` — provision-time, deliberately bare (entry 23,
+  commit `9e4c0e2`): create the RHEL10 activation key, one
+  `hammer host-registration generate-command`,
+  `ssh root@web1.lab` / `ssh root@test1.lab bash -c` it. No readiness
+  wait, no client prep (ansible user, CDN identity strip), no insights
+  upload, no registration verification. Registration at provision time
+  assumes the Satellite is usable when the runner reaches it and the
+  client images are stock — both unverified on fresh provisions; see
+  entry 23 for the consequences and the minimal bits to restore.
 - `setup-ao.sh` — waits for AO + AAP; allowlists `aap.lab` in the quadlets;
   recreates the API/worker containers only if the running pod lacks the env;
   logs into AO (`https://ao.lab/api/v1/auth/login`, static module-1 AO
@@ -317,139 +472,6 @@ Observed good state on 2026-12-17: integration `AAP - aap.lab`
 `successful`.
 
 ## Open items (in rough priority order)
-
-
-17. **Module 2 ("The environment") is wired and verified end to end.**
-    `Satellite REX Events` EDA activation (id 1) matches
-    `actions.remote_execution.run_host_job_succeeded`; job template
-    `AO - Relay Satellite Event` (id 12, playbook `relay/relay.yml`,
-    credential `AO - relay-bot`) mints a short-lived AO token via
-    `client_credentials` and POSTs the event payload to AO's
-    `self-healing-cve` webhook; the skeleton
-    `Self-Healing Infrastructure Validation` workflow (id `524e5a6b-…`,
-    published in the AO UI by the maintainer — AO's API cannot publish)
-    runs job template 10 as its placeholder activity. Verified live
-    2026-12-17: REX `uptime` → rule fired → relay job 64 successful →
-    AO execution `ba059c5e` completed. Three provision-time lessons from
-    the build, all now in `setup-ao.sh`/`setup-aap.sh`:
-    (a) the EDA images ship `CONTROLLER_URL=default_controller_url`;
-    every activation with controller actions fails at startup with
-    `Terminating: Invalid controller url` until `CONTROLLER_URL` is set in
-    `/home/aap/aap/eda/etc/settings.yaml` (before the `...` YAML
-    document-end marker) and the EDA stack (daphne first — it serves the
-    rulebook websocket — then api/web/workers) is restarted;
-    (b) AAP/EDA project-sync EEs cannot see the host filesystem and
-    cannot reach this VM (slirp host access broken by the `s0:c100,c200`
-    MCS label on EE spawns), so the rulebook/relay content is cloned from
-    a git daemon on **ao.lab** (port 9419, systemd unit
-    `lab-seed-git-daemon.service`, content embedded in `setup-ao.sh` and
-    kept byte-identical to `rulebooks/` and `relay/`);
-    (c) the Satellite's default webhook payload template crashes on this
-    Satellite (`Safemode::NoMethodError: undefined method '#id' for
-    Actions::RemoteExecution::RunHostJob::Jail`); the lab uses the custom
-    `Self-Healing Infrastructure - Payload` webhook template (id 253:
-    `webhook id`, `event_name`, `job_invocation_id`).
-    The AO service account is `relay-bot` (client_credentials, project
-    `default`, expires 2027-06); the AAP credential `AO - relay-bot`
-    holds its client secret. AO API caveats learned: no delete/publish
-    for workflows, webhook trigger paths are globally unique across
-    projects, workflow names are unique per project. The first broken
-    skeleton workflow (`2ac88dc0-…`, `placeholder` node type) was
-    undeletable via API; the maintainer deleted it in the AO UI.
-
-
-18. **Provision-time race between clients and the Satellite caused
-    registration to fail (`Couldn't find activation key 'RHEL10' (HTTP error
-    code 404: Not Found)`); the client setup scripts now wait and retry.**
-    Fresh provisions run all VMs' setup scripts concurrently; the RHEL 10
-    clients booted and called the satellite before the Satellite could serve
-    the activation key (Satellite services take several minutes to come up),
-    while `setup-satellite.sh`'s hammer calls were all `|| true`, so a
-    not-yet-ready Satellite was silently treated as done. Fix (v1):
-    `setup-satellite.sh` now blocks until hammer answers **and** the RHEL10
-    key is readable (verifying it exists, exit 1 otherwise), and the client
-    scripts wait for the key over ssh and retry registration
-    (5 attempts, 30 s backoff), then verify with
-    `subscription-manager identity`. That still raced at provision time
-    (client scripts ran concurrently with the Satellite's own startup), so
-    the flow was redesigned (see entry 19): the Satellite SSHes into the
-    clients and runs their setup script itself. Note: the client scripts
-    were updated but NOT re-run on the live lab; the live clients were
-    registered before this change.
-
-19. **Client setup is driven from the Satellite (satellite-orchestrates).**
-    Fresh provisions left web1/test1 unregistered when the client-side flow
-    raced the Satellite (see entry 18). Now: `setup-satellite.sh` waits for
-    hammer + the RHEL10 key, sets REX settings, verifies the key, then for
-    each client (`web1.lab`, `test1.lab`) waits for root ssh, copies the
-    staged `/tmp/setup-scripts/setup-client.sh` onto the client, and runs
-    it there (log: `/tmp/setup-scripts/setup-<short>.log` on the client);
-    any failure aborts the Satellite prep loudly. The client logic (ansible
-    user, stale-identity strip, wait-for-key + retried registration +
-    `subscription-manager identity` verify, insights/profile upload) lives
-    in the single parameterized `setup-automation/setup-client.sh` (run it
-    anytime by hand: `sh setup-client.sh web1`). `web1`/`test1` were removed
-    from the `main.yml` provisioning loop; the play now only provisions
-    `satellite`, `ao`, `aap`, and additionally stages `setup-client.sh` on
-    the satellite. `setup-web1.sh`/`setup-test1.sh` were deleted as
-    redundant copies. Verified live 2026-12-18 by running the orchestration
-    on satellite.lab against a no-op stub of `setup-client.sh` (both clients
-    reached and driven over ssh; clients untouched).
-
-22. **Client registration back at provision time, adapted from
-    `rh1-lb2075d-sat-lightspeed-ansible`'s setup-satellite.sh (registration
-    essentials).** The module-load setup hook proved wrong for this job —
-    a Module 1 setup hook waiting for the Satellite blocked nothing
-    productively and the provision still appeared hung; the registration
-    belongs in provision like the reference lab. `setup-automation/
-    setup-satellite.sh` now mirrors the reference: wait for hammer + the
-    RHEL10 activation key, REX settings, delete+create the key (idempotent
-    re-provisioning), prep each client (ansible user, stale-identity
-    strip), one `hammer host-registration generate-command`,
-    `ssh bash -c` to each client, `subscription-manager identity` verify,
-    insights/profile upload. The runtime-automation/01-introduction
-    setup hook was removed and the module page now says the hosts are
-    registered at provision time. The reference's destructive reset lines
-    (unregister Satellite from itself, webhook/cvemap/playbook seeding)
-    are NOT carried over — they belong to that lab's module 3, not this
-    one. Note: entry 21 is superseded by this; entry 20 (reference model)
-    remains the basis for hammer invocation style.
-
-21. **Client registration moved from provision time to a per-module setup
-    hook that runs before Module 1 loads.** The provisioning workload
-    appeared hung because the Satellite registration ran inside it (the
-    showroom worker waits for the workload, so the pod never became
-    ready). Registration now lives in
-    `runtime-automation/01-introduction/setup-satellite.sh`, a setup
-    script the runner executes on `satellite.lab` before Module 1 loads
-    (same pattern as `zt-satellite-advanced-topics`'
-    `runtime-automation/<module>/setup-*.sh`): bounded hammer check, REX
-    settings, RHEL10 activation key ensure+verify, client prep, one
-    `hammer host-registration generate-command`, both clients registered,
-    `subscription-manager identity` verify, insights/profile upload,
-    ending with `hammer host list`. Module 1's Solve button is back to
-    listing hosts. Provision-time `setup-satellite.sh` is a non-fatal,
-    fast sanity check (no client ssh, no registration, no waiting). The
-    module page notes the hosts register themselves. Idempotent
-    (`--force`); safe to re-run on module reload.
-
-20. **Client registration simplified to the `rh1-lb2075c-sat-lightspeed`
-    model.** The entry-19 design staged `setup-client.sh` onto the
-    Satellite and SSHed it onto each client; that worked but it duplicated
-    machinery. The lab now matches the reference
-    (`rhpds/rh1-lb2075c-sat-lightspeed/setup-automation/setup-satellite.sh`):
-    `hammer host-registration generate-command` is called ONCE on the
-    Satellite and the same command is run on each client over ssh as
-    `bash -c "$SAT_HOST_REGISTRATION_SCRIPT"`, per client prep (ansible
-    user, stale-identity strip) before it, registration retry with
-    `subscription-manager identity` verification after it.
-    `setup-client.sh` and the per-client `setup-web1.sh`/`setup-test1.sh`
-    are gone; `main.yml` provisions only `satellite`, `ao`, `aap` and no
-    longer stages any client script. The Satellite readiness gates and the
-    RHEL10-key verification are unchanged. Not re-run on the live lab
-    (its clients are registered); verified on a no-op run with
-    `CLIENTS=""` (readiness, key verification, registration-command
-    generation all pass; the client-touching part needs a re-provision).
 
 1. **Seed the CVE demo content** in `aap-2026-12-17-v2` / `ao-2026-12-10`
    (the real CVE finder/gates/patch activities behind the `self-healing-cve`

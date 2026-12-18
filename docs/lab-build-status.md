@@ -27,7 +27,7 @@ decision record.
   `cdn.redhat.com` with an expired certificate).
 * Both register to `satellite.lab` with the `RHEL10` activation key using
   `hammer host-registration generate-command` executed over root ssh to the
-  satellite (see `setup-automation/setup-satellite.sh`, entry 20 in
+  satellite (see `setup-automation/setup-satellite.sh`, entries 22–23 in
   `AGENTS.md`; the Sat shows web1.lab id 2, test1.lab id 3, Library
   environment).
 * `ansible` user created on both clients, passwordless sudo (REX standard
@@ -102,11 +102,11 @@ decision record.
 
 === Repo state (`rhpds/zt-self-healing-infrastructure`, branch `testing-ao-aap`)
 
-* `setup-satellite.sh` rewritten to the `rh1-lb2075c-sat-lightspeed`
-  model (entry 20 in `AGENTS.md`): readiness wait, REX settings, RHEL10
-  key ensure+verify, per-client ssh prep (ansible user, identity strip),
-  then one `hammer host-registration generate-command` run on each client
-  with retries; `main.yml` loop is `satellite`, `ao`, `aap` only.
+* `setup-satellite.sh` is now the bare reference form (commit `9e4c0e2`,
+  entry 23 in `AGENTS.md`): create the RHEL10 key, one
+  `hammer host-registration generate-command`, `ssh bash -c` to web1.lab
+  and test1.lab — no readiness wait, no client prep, no verification.
+  `main.yml` loop is `satellite`, `ao`, `aap` only.
 * `setup-satellite.sh`: retired-deployment hosts pins removed.
 * `setup-aap.sh`: deletes jobs/project updates at provision; sets
   `CONTROLLER_URL` in the EDA settings.yaml + restarts the EDA stack.
@@ -279,18 +279,20 @@ When continuing in a rebuilt AAP image, verify/do in order:
 * GitHub token — transient per push; never persisted.
 * Satellite/hammer admin password — same static lab credential.
 
-== Registration at provision time (2026-12-18)
+== Registration at provision time (2026-12-18, streamlined)
 
 Client registration runs at provision time in
-`setup-automation/setup-satellite.sh`, adapted from
-`rh1-lb2075d-sat-lightspeed-ansible` (registration essentials): wait for
-hammer + the RHEL10 activation key, delete+create the key (idempotent),
-prep each client (ansible user, stale-identity strip), one
-`hammer host-registration generate-command`, `ssh bash -c` per client,
-`subscription-manager identity` verify, insights/profile upload. The
-module-load setup hook was removed; Module 1's Solve button lists hosts.
-Fresh lab: hosts are registered as part of provisioning; check the
-Satellite UI (*Hosts -> All Hosts*) or `hammer host list`.
+`setup-automation/setup-satellite.sh`, a deliberately bare adaptation of
+`rh1-lb2075d-sat-lightspeed-ansible` (commit `9e4c0e2`): create the
+RHEL10 activation key, one `hammer host-registration generate-command`,
+`ssh root@web1.lab` / `ssh root@test1.lab bash -c` it. There is **no**
+readiness wait, **no** identity strip, **no** insights/profile upload and
+**no** registration verification. The stock RHEL 10.1 clients ship an
+expired CDN/RHSM identity, which breaks
+`subscription-manager register` without a strip; on a fresh provision the
+clients may therefore fail to register, silently. See `AGENTS.md` entry 23
+for the full consequence list and what to restore first (wait, strip,
+verify, insights upload). Module 1's Solve button lists hosts.
 
 == Known provision-time race (fixed 2026-12-18)
 
@@ -299,14 +301,17 @@ startup; clients registered before the Satellite could serve the `RHEL10`
 activation key and failed with `Couldn't find activation key 'RHEL10'
 (HTTP error code 404: Not Found)`. Fix is modeled on
 `rhpds/rh1-lb2075c-sat-lightspeed` (entry 20 in `AGENTS.md`):
-`setup-satellite.sh` waits for hammer + the key, generates the registration
-command once with `hammer host-registration generate-command`, and runs it
-on each client over ssh (5 retries; verify with
-`subscription-manager identity`). The live clients were registered before
-this change and are unaffected. Recovery for a broken fresh lab:
-re-provision from this branch (the Satellite now drives the whole
-registration itself), or on the Satellite run
-`sh /tmp/setup-scripts/setup-satellite.sh` after staging it.
+`setup-satellite.sh` now runs the bare reference sequence at provision
+time: create the RHEL10 key, generate the registration command once,
+`ssh bash -c` to each client, nothing else. The live clients were
+registered before this change and are unaffected. Recovery for a broken
+fresh lab: re-provision from this branch, or on the Satellite run
+`sh /tmp/setup-scripts/setup-satellite.sh` after staging it — with the
+caveat that the bare script does not wait for the Satellite, does not
+strip the clients' stale identity and does not verify registration, so on
+a fresh boot it can silently do nothing; a fresh lab where the clients
+come up unregistered needs the readiness wait and the identity strip put
+back (see `AGENTS.md` entry 23).
 * AO `relay-bot` client secret — only in the AAP credential `AO - relay-bot`
   (id 5, credential type 33), never in git; the EDA activation authenticates
   to the controller with the EDA awx token `Self-Healing Lab EDA` (id 1,
