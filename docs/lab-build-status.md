@@ -27,9 +27,9 @@ decision record.
   `cdn.redhat.com` with an expired certificate).
 * Both register to `satellite.lab` with the `RHEL10` activation key using
   `hammer host-registration generate-command` executed over root ssh to the
-  satellite (see `setup-automation/setup-web1.sh` /
-  `setup-automation/setup-test1.sh`, already run successfully — the Sat
-  shows web1.lab id 2, test1.lab id 3, Library environment).
+  satellite (see `setup-automation/setup-client.sh`, run by the satellite on
+  the clients — entry 19 in `AGENTS.md`; the Sat shows web1.lab id 2,
+  test1.lab id 3, Library environment).
 * `ansible` user created on both clients, passwordless sudo (REX standard
   settings: SSH User `ansible` → `sudo` → effective user root).
 * Satellite REX works end to end: `Run Command - Script Default` on
@@ -102,10 +102,11 @@ decision record.
 
 === Repo state (`rhpds/zt-self-healing-infrastructure`, branch `testing-ao-aap`)
 
-* `setup-web1.sh` / `setup-test1.sh` rewritten to self-register the
-  clients to the satellite (ansible user, identity strip, hammer
-  `generate-command` over ssh, insights upload); `main.yml` loop now
-  includes `web1` and `test1`.
+* `setup-client.sh` (parameterized client logic) rewritten to wait for
+  the Satellite + RHEL10 activation key and retry registration; driven by
+  `setup-satellite.sh` over ssh; `main.yml` loop is `satellite`, `ao`, `aap`
+  and additionally stages `setup-client.sh` on the satellite (entry 19 in
+  `AGENTS.md`).
 * `setup-satellite.sh`: retired-deployment hosts pins removed.
 * `setup-aap.sh`: deletes jobs/project updates at provision; sets
   `CONTROLLER_URL` in the EDA settings.yaml + restarts the EDA stack.
@@ -283,13 +284,16 @@ When continuing in a rebuilt AAP image, verify/do in order:
 Fresh provisions ran the client setup concurrently with the Satellite's own
 startup; clients registered before the Satellite could serve the `RHEL10`
 activation key and failed with `Couldn't find activation key 'RHEL10'
-(HTTP error code 404: Not Found)`. `setup-satellite.sh` now waits for
-hammer + the key and verifies it; `setup-web1.sh` / `setup-test1.sh` wait
-up to 30 minutes for the key over ssh and retry registration 5×, then
-verify with `subscription-manager identity`. The live clients were
-registered before the fix and are unaffected. To re-run clients on a lab:
-re-run `setup-web1.sh` and `setup-test1.sh` (idempotent; strips identity
-and re-registers).
+(HTTP error code 404: Not Found)`. v1 fix (wait + retry inside the client
+scripts) still raced; the flow is now **satellite-orchestrates** (entry 19
+in `AGENTS.md`): `setup-satellite.sh` waits for hammer + the key, then
+SSHes into each client and runs `setup-automation/setup-client.sh` there
+(waits for the key, registers with insights + REX enabled, verifies with
+`subscription-manager identity`, logs to `/tmp/setup-scripts/setup-<short>.log`
+on the client). The clients were removed from the `main.yml` loop. The
+live clients were registered before this change and are unaffected. To
+re-run clients on a lab by hand: `sh setup-client.sh web1` on the client
+(idempotent; strips identity and re-registers).
 * AO `relay-bot` client secret — only in the AAP credential `AO - relay-bot`
   (id 5, credential type 33), never in git; the EDA activation authenticates
   to the controller with the EDA awx token `Self-Healing Lab EDA` (id 1,

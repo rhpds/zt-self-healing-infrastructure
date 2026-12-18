@@ -1,5 +1,5 @@
 #!/bin/bash
-# Brings web1.lab in line with the lab's Satellite-managed state:
+# Configures a lab client (web1.lab or test1.lab):
 #   - an `ansible` user exists for Satellite remote execution (sudo to root)
 #   - any stale Red Hat CDN identity is removed (the image ships with an
 #     expired certificate pointed at cdn.redhat.com)
@@ -9,10 +9,13 @@
 #   - retries registration a few times to ride out Satellite startup
 #   - an insights upload and package-profile upload are triggered so the
 #     Satellite vulnerability/errata views populate
-# Runs as root on web1.lab. Idempotent.
+# Runs as root on the client (the Satellite SSHes in and runs this).
+# Usage: sh setup-client.sh [shortname]     (default: $(hostname -s))
+# Idempotent.
 set -x
 set -e
 
+HOST=${1:-$(hostname -s)}
 SAT=${SAT:-satellite.lab}
 SAT_PASSWORD=${SAT_PASSWORD:-bc31c9a6-9ff0-11ec-9587-00155d1b0702}
 ORG=${ORG:-Acme Org}
@@ -77,7 +80,7 @@ fi
 insights-client || echo 'WARNING: insights-client upload failed'
 /usr/libexec/rhsm-package-profile-uploader 2>/dev/null || true
 
-echo '--- installed:'
+echo "--- ${HOST}: installed:"
 rpm -q ca-certificates libbrotli
-echo '--- applicable security errata:'
+echo "--- ${HOST}: applicable security errata:"
 dnf updateinfo list installed --security | tail -10

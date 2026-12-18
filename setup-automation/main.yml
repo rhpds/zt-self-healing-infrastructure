@@ -22,8 +22,6 @@
       - satellite
       - ao
       - aap
-      - web1
-      - test1
 - name: Demo Playbook for the ansible-runner API
   hosts: all:!localhost
   gather_facts: false
@@ -53,6 +51,13 @@
       src: "./setup-{{ ansible_host }}.sh"
       dest: "/tmp/setup-scripts/setup-{{ config_host }}.sh"
     register: r_result
+
+  - name: Copy shared client setup script to the Satellite
+    when: inventory_hostname == 'satellite'
+    copy:
+      src: "./setup-client.sh"
+      dest: "/tmp/setup-scripts/setup-client.sh"
+      mode: '0755'
 
   - name: Execute setup-host.sh if it exists
     when: r_script_test.stat.exists

@@ -207,15 +207,36 @@ Read order for a new agent:
     clients booted and called the satellite before the Satellite could serve
     the activation key (Satellite services take several minutes to come up),
     while `setup-satellite.sh`'s hammer calls were all `|| true`, so a
-    not-yet-ready Satellite was silently treated as done. Fix:
+    not-yet-ready Satellite was silently treated as done. Fix (v1):
     `setup-satellite.sh` now blocks until hammer answers **and** the RHEL10
-    key is readable (verifying it exists, exit 1 otherwise); `setup-web1.sh`
-    and `setup-test1.sh` wait up to 30 minutes for the key over ssh and
-    retry the registration (5 attempts, 30 s backoff), then verify with
-    `subscription-manager identity`. No change to host registration
-    semantics — this only makes provisioning wait for the dependency it
-    always had. Note: the client scripts were updated but NOT re-run on the
-    live lab; the live clients were registered before this change.
+    key is readable (verifying it exists, exit 1 otherwise), and the client
+    scripts wait for the key over ssh and retry registration
+    (5 attempts, 30 s backoff), then verify with
+    `subscription-manager identity`. That still raced at provision time
+    (client scripts ran concurrently with the Satellite's own startup), so
+    the flow was redesigned (see entry 19): the Satellite SSHes into the
+    clients and runs their setup script itself. Note: the client scripts
+    were updated but NOT re-run on the live lab; the live clients were
+    registered before this change.
+
+19. **Client setup is driven from the Satellite (satellite-orchestrates).**
+    Fresh provisions left web1/test1 unregistered when the client-side flow
+    raced the Satellite (see entry 18). Now: `setup-satellite.sh` waits for
+    hammer + the RHEL10 key, sets REX settings, verifies the key, then for
+    each client (`web1.lab`, `test1.lab`) waits for root ssh, copies the
+    staged `/tmp/setup-scripts/setup-client.sh` onto the client, and runs
+    it there (log: `/tmp/setup-scripts/setup-<short>.log` on the client);
+    any failure aborts the Satellite prep loudly. The client logic (ansible
+    user, stale-identity strip, wait-for-key + retried registration +
+    `subscription-manager identity` verify, insights/profile upload) lives
+    in the single parameterized `setup-automation/setup-client.sh` (run it
+    anytime by hand: `sh setup-client.sh web1`). `web1`/`test1` were removed
+    from the `main.yml` provisioning loop; the play now only provisions
+    `satellite`, `ao`, `aap`, and additionally stages `setup-client.sh` on
+    the satellite. `setup-web1.sh`/`setup-test1.sh` were deleted as
+    redundant copies. Verified live 2026-12-18 by running the orchestration
+    on satellite.lab against a no-op stub of `setup-client.sh` (both clients
+    reached and driven over ssh; clients untouched).
 
 17. **Module 2 ("The environment") is wired and verified end to end.**
     `Satellite REX Events` EDA activation (id 1) matches
@@ -289,11 +310,15 @@ env; SSH; `become: true`; output to `/tmp/setup-scripts/setup-<host>.log`).
 - `setup-satellite.sh` — verifies the Satellite's baked-in demo content
   (remote-execution settings, the `RHEL10` activation key, registered
   hosts). No route pinning or hosts-file setup remains.
-- `setup-web1.sh` / `setup-test1.sh` — clients; in the loop (see open
-  item 3). Create the `ansible` user + passwordless sudo, strip the stale
-  CDN identity, fetch a `hammer host-registration generate-command` from
-  the satellite over root ssh, run it (insights + REX enabled), trigger
-  insights/profile uploads. RHEL10 activation key, org 1, location 2.
+- `setup-client.sh` — the client logic (runs on web1/test1): creates the
+  `ansible` user + passwordless sudo, strips the stale CDN identity, waits
+  for the satellite + RHEL10 activation key (up to 30 min), fetches a
+  `hammer host-registration generate-command` over root ssh, runs it with
+  retries (insights + REX enabled), verifies with
+  `subscription-manager identity`, triggers insights/profile uploads.
+  RHEL10 activation key, org 1, location 2. The Satellite runs this on the
+  clients via `setup-satellite.sh` (see entry 19); it can also be run by
+  hand: `sh setup-client.sh web1`.
 - `setup-ao.sh` — waits for AO + AAP; allowlists `aap.lab` in the quadlets;
   recreates the API/worker containers only if the running pod lacks the env;
   logs into AO (`https://ao.lab/api/v1/auth/login`, static module-1 AO
