@@ -3,7 +3,9 @@
 Read this file before making changes. It captures the state of the lab, the
 decisions that led here, and the exceptions that will surprise you if you
 discover them yourself. It is a decision record, not a verbatim transcript.
-Last updated: 2026-12-## What this repository is
+Last updated: 2026-12-18. Branch: `testing-ao-aap`.
+
+## What this repository is
 
 Antora-based lab content for the "Self-Healing Infrastructure" ZeroTouch /
 showroom lab. The lab demos a closed loop: Satellite REX job on `web1.lab`
@@ -24,6 +26,34 @@ Read order for a new agent:
 6. `runtime-automation/` — per-module solve scripts run via the showroom
    "solve" button API. NOTE: the CVE workflows are not seeded yet; see
    open items.
+
+## Working style: minimal complexity
+
+This repository's provision-time scripts follow the reference labs
+(`rh1-lb2075c`/`rh1-lb2075d…-sat-lightspeed`) on purpose. **Err on the side
+of minimal complexity.** In order of preference:
+
+1. **Match the reference labs' shape.** A few lines that do the essential
+   thing in one pass. `setup-automation/setup-satellite.sh` is 17 lines
+   and the lab provisions successfully — do not grow it without a
+   measured reason.
+2. **Add machinery only for observed failures, never for anticipated
+   ones.** No readiness waits, retry loops, verification gates or
+   uploads unless a real failure has been observed in the lab. Guard
+   against the race you have *seen*, not the ones you can imagine.
+3. **Prefer one obvious path over layered fallbacks.** If the happy path
+   works, keep it. Fallbacks, retries and "just in case" steps multiply
+   untested code paths and make failures harder to see.
+4. **Empirical beats theoretical.** A bare script proven by a real
+   provision (see decision log 23/24) outweighs a cautious script that
+   was never run. Verify by provisioning, then simplify to what worked.
+5. **Docs state what the script does, not what would be nice.** Do not
+   claim safety rails that are not in the code (see entry 23).
+
+When tempted to add a wait, a retry, a verification or an extra upload,
+stop and ask: has this ever failed here? If not, leave it out and keep
+the script readable. Nothing here should surprise a reader who has read
+the reference labs.
 
 ## Current architecture
 
@@ -377,6 +407,21 @@ Read order for a new agent:
     places to look; restoring wait + strip + verify + insights upload is
     a short change on top of the reference shape. Docs must not claim
     more safety than the script currently has.
+
+24. **Measured: the bare 17-line script provisions the lab; the elaborate
+    versions were over-engineering.** On 2026-12-18 the lab provisioned
+    with `setup-satellite.sh` at its most minimal form — create the
+    RHEL10 activation key, one `hammer host-registration generate-command`,
+    `ssh bash -c` to each client — and both clients came up registered
+    (web1.lab id 2, test1.lab id 3, recent check-ins). The earlier
+    versions (93 then 118 lines) added readiness waits, retries,
+    verification and uploads to guard against a provision-time race that
+    does not manifest in this environment; the workload had completed all
+    along. Lesson, recorded so it sticks: prefer the reference labs'
+    minimalism; skip machinery until a failure actually happens; verify
+    with a real provision. `AGENTS.md`'s working-style section carries
+    the principle; `docs/lab-build-status.md` states what the script
+    actually does.
 
 ## Provision-time machinery (as of this writing)
 
